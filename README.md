@@ -49,6 +49,7 @@ CyberKavachAI/
 │   ├── config/               # Django project settings, root URLs, WSGI
 │   ├── accounts/             # Authentication & user profile endpoints
 │   ├── datasets/             # CSV upload & adapters (CICIDS2017, NSL-KDD, UNSW-NB15)
+│   │   └── CICIDS2017/raw/   # Optional local source CSVs; imported in place
 │   ├── machine_learning/     # Training pipeline, evaluation, Joblib persistence
 │   ├── detection/            # Inference engine & prediction history
 │   ├── alerts/               # Security alerts tracking & status workflows
@@ -165,6 +166,22 @@ required-column validation or label normalization rules for each benchmark.
 Treat a recognized schema as a best-effort classification, not proof that the
 file is a complete or canonical benchmark export. Unsupported columns and
 labels may need explicit adapter rules before production model training.
+
+### Local CICIDS2017 import
+
+The Dataset Repository can discover and import CSVs from
+`backend/datasets/CICIDS2017/raw/` without copying or modifying the source files.
+The directory can be overridden with `CICIDS2017_DATASET_DIR`; relative values
+are resolved from the backend directory. Run Django on the machine/container
+where that directory is mounted. Imported Dataset rows retain their label and
+quality metadata, and training/inference resolve the original file through a
+validated path confined to the configured directory.
+
+Use the **Discover Local Datasets** button in Dataset Repository, select files,
+and choose **Import Selected** or **Import All**. Imports validate and hash
+files in chunks; they do not train models. The dataset list refreshes when the
+import job completes. See [DATASET_IMPORT_GUIDE.md](./DATASET_IMPORT_GUIDE.md)
+for the API, configuration, recovery, and validation details.
 
 ---
 

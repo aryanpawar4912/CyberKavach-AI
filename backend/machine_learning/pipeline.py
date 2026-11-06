@@ -16,6 +16,7 @@ from sklearn.metrics import (
 )
 from django.utils import timezone
 from datasets.adapters import preprocess_dataframe
+from datasets.local_import import dataset_source_path
 
 def build_model_instance(model_name):
     if model_name == 'decision_tree':
@@ -32,13 +33,14 @@ def train_threat_model(dataset, model_name='random_forest'):
     - Computes real metrics on held-out test split
     - Persists trusted application model artifact
     """
-    df = pd.read_csv(dataset.file.path, nrows=25000)
+    df = pd.read_csv(dataset_source_path(dataset), nrows=25000)
     X, y, label_col = preprocess_dataframe(df)
 
     if y is None:
         raise ValueError('This dataset has no supported ground-truth label column.')
 
-    valid_rows = y.notna() & y.astype(str).str.strip().ne('')
+    y = y.map(lambda value: None if value is None or str(value).strip().casefold() in {'', 'nan', 'none', 'null', 'n/a', 'na'} else str(value).strip())
+    valid_rows = y.notna()
     X = X.loc[valid_rows].reset_index(drop=True)
     y = y.loc[valid_rows].reset_index(drop=True)
     class_counts = y.value_counts()

@@ -11,6 +11,7 @@ from .models import DetectionRecord
 from .serializers import DetectionRecordSerializer
 from datasets.models import Dataset
 from datasets.adapters import preprocess_dataframe
+from datasets.local_import import dataset_source_path
 from machine_learning.models import TrainedModel
 from machine_learning.pipeline import train_threat_model
 from alerts.models import SecurityAlert
@@ -29,13 +30,14 @@ class DetectionPredictView(APIView):
             if not dataset:
                 return Response({'error': 'No dataset available. Upload a dataset first.'}, status=status.HTTP_400_BAD_REQUEST)
         else:
-            if not str(dataset_id).isdigit():
+            dataset_id = str(dataset_id).strip()
+            if not dataset_id.isdigit():
                 return Response(
                     {'error': 'dataset_id must be a positive integer.'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             try:
-                dataset = Dataset.objects.get(id=dataset_id, is_demo=False)
+                dataset = Dataset.objects.get(id=int(dataset_id), is_demo=False)
             except Dataset.DoesNotExist:
                 return Response({'error': 'Dataset not found.'}, status=status.HTTP_404_NOT_FOUND)
             if dataset.status != 'ready':
@@ -86,7 +88,7 @@ class DetectionPredictView(APIView):
         expected_features = bundle['features']
 
         # Load sample for prediction (up to 200 rows)
-        df_raw = pd.read_csv(dataset.file.path, nrows=200)
+        df_raw = pd.read_csv(dataset_source_path(dataset), nrows=200)
         X_infer, _, _ = preprocess_dataframe(df_raw, max_rows=200)
 
         # Reindex features to match trained scaler
@@ -205,7 +207,7 @@ class DetectionHistoryViewSet(viewsets.ReadOnlyModelViewSet):
         model_filter = self.request.query_params.get('model')
         if model_filter:
             qs = qs.filter(model_name__icontains=model_filter)
-        dataset_id = self.request.query_params.get('dataset_id')
+        dataset_id = self.request.query_params.get('dataset_id', '').strip()
         if dataset_id:
             if not dataset_id.isdigit():
                 raise ValidationError({'dataset_id': 'Must be a positive integer.'})

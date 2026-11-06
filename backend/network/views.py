@@ -19,7 +19,7 @@ class NetworkTopologyView(APIView):
             destination_ip__isnull=True
         ).exclude(destination_ip='')
 
-        dataset_id = request.query_params.get('dataset_id')
+        dataset_id = request.query_params.get('dataset_id', '').strip()
         if dataset_id:
             if not dataset_id.isdigit():
                 return Response(

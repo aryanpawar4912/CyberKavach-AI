@@ -120,9 +120,39 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-MODELS_DIR = BASE_DIR / 'trained_models'
+MODELS_DIR = Path(os.getenv('MODELS_DIR', BASE_DIR / 'trained_models')).resolve()
+# Ensure mode dir exists
+os.makedirs(MODELS_DIR, exist_ok=True)
+
+# ----------------------------------------------------------------------
+# Celery configuration (must use Redis in production)
+# ----------------------------------------------------------------------
+REDIS_URL = os.getenv('REDIS_URL')
+if REDIS_URL:
+    CELERY_BROKER_URL = REDIS_URL
+    CELERY_RESULT_BACKEND = REDIS_URL
+else:
+    # In development we allow the in‑memory broker but raise a clear warning for production.
+    if DEBUG:
+        CELERY_BROKER_URL = 'memory://'
+        CELERY_RESULT_BACKEND = 'memory://'
+    else:
+        raise ImproperlyConfigured('REDIS_URL must be set in production to enable Celery tasks.')
+
+CELERY_TASK_TIME_LIMIT = 1800  # 30 min hard limit
+CELERY_TASK_SOFT_TIME_LIMIT = 1500
+
 os.makedirs(MEDIA_ROOT, exist_ok=True)
 os.makedirs(MODELS_DIR, exist_ok=True)
+
+_configured_cicids_dataset_dir = os.getenv('CICIDS2017_DATASET_DIR', '').strip()
+CICIDS2017_DATASET_DIR = Path(
+    _configured_cicids_dataset_dir
+    or BASE_DIR / 'datasets' / 'CICIDS2017' / 'raw'
+).expanduser()
+if not CICIDS2017_DATASET_DIR.is_absolute():
+    CICIDS2017_DATASET_DIR = BASE_DIR / CICIDS2017_DATASET_DIR
+CICIDS2017_DATASET_DIR = CICIDS2017_DATASET_DIR.resolve()
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Upload, FileText, Play, AlertTriangle, CheckCircle, X, ChevronDown,
-  Download, Database, Shield, ShieldAlert, Cpu, Search, Sparkles
+  Upload, FileText, Play, AlertTriangle, CheckCircle, X,
+  Download, Database, Cpu, Search
 } from 'lucide-react';
-import { LoadingState, EmptyState } from '../components/common/States';
 import { PredictionBadge } from '../components/common/Badges';
 import { datasetService } from '../services/datasetService';
 import { detectionService } from '../services/detectionService';
@@ -15,10 +15,14 @@ const MODELS = [
   { id: 'svm', name: 'Support Vector Machine', tag: 'Linear Boundary' },
 ];
 
+function readyDatasetsFromResponse(response) {
+  return (response.results || response || [])
+    .filter((dataset) => dataset.status === 'ready');
+}
+
 export default function ThreatDetection() {
   const [availableDatasets, setAvailableDatasets] = useState([]);
   const [selectedDatasetId, setSelectedDatasetId] = useState('');
-  const [selectedDataset, setSelectedDataset] = useState(null);
   const [file, setFile] = useState(null);
   const [selectedModel, setSelectedModel] = useState('random_forest');
   const [uploading, setUploading] = useState(false);
@@ -36,27 +40,32 @@ export default function ThreatDetection() {
   const { addNotification } = useApp();
 
   useEffect(() => {
-    loadDatasets();
+    let active = true;
+    datasetService.list()
+      .then((response) => {
+        if (active) setAvailableDatasets(readyDatasetsFromResponse(response));
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.response?.data?.error || 'Could not load processed datasets.');
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const loadDatasets = async () => {
+  async function loadDatasets() {
     try {
       const data = await datasetService.list();
-      const list = (data.results || data || []).filter((dataset) => dataset.status === 'ready');
-      setAvailableDatasets(list);
-      if (list.length > 0 && !selectedDataset) {
-        setSelectedDatasetId(list[0].id);
-        setSelectedDataset(list[0]);
-      }
+      setAvailableDatasets(readyDatasetsFromResponse(data));
     } catch (err) {
       setError(err.response?.data?.error || 'Could not load processed datasets.');
     }
-  };
+  }
 
   const handleSelectExisting = (id) => {
     setSelectedDatasetId(id);
-    const found = availableDatasets.find((d) => String(d.id) === String(id));
-    setSelectedDataset(found || null);
     setFile(null);
     setResults(null);
     setError('');
@@ -74,7 +83,6 @@ export default function ThreatDetection() {
     }
     setFile(f);
     setSelectedDatasetId('');
-    setSelectedDataset(null);
     setError('');
     setResults(null);
   };
@@ -91,7 +99,6 @@ export default function ThreatDetection() {
     setError('');
     try {
       const data = await datasetService.upload(file, setUploadProgress);
-      setSelectedDataset(data);
       setSelectedDatasetId(data.id);
       await loadDatasets();
       addNotification({
@@ -106,7 +113,7 @@ export default function ThreatDetection() {
   };
 
   const handleAnalyse = async () => {
-    const targetId = selectedDatasetId || selectedDataset?.id;
+    const targetId = selectedDatasetId || (!file ? availableDatasets[0]?.id : '');
     if (!targetId) {
       setError('Select or upload a dataset before running inference.');
       return;
@@ -210,6 +217,9 @@ export default function ThreatDetection() {
                 {availableDatasets.length} dataset(s) available in repository
               </span>
             )}
+            <Link to="/datasets" className="text-2xs text-accent-emerald hover:underline">
+              Discover local CICIDS2017 files
+            </Link>
           </div>
 
           {/* Quick select from existing repository */}
@@ -230,7 +240,7 @@ export default function ThreatDetection() {
                     type="button"
                     onClick={() => handleSelectExisting(ds.id)}
                     className={`p-2.5 rounded text-left border transition-all flex items-center justify-between ${
-                      String(selectedDatasetId) === String(ds.id)
+                      String(selectedDatasetId || (!file ? availableDatasets[0]?.id : '')) === String(ds.id)
                         ? 'border-accent-emerald bg-accent-glow shadow-glow-sm'
                         : 'border-border bg-bg-card hover:border-accent-emerald/40'
                     }`}
@@ -241,7 +251,7 @@ export default function ThreatDetection() {
                         {ds.rows != null ? ds.rows.toLocaleString() : 'N/A'} records · {ds.columns ?? 'N/A'} columns
                       </div>
                     </div>
-                    {String(selectedDatasetId) === String(ds.id) && (
+                    {String(selectedDatasetId || (!file ? availableDatasets[0]?.id : '')) === String(ds.id) && (
                       <CheckCircle size={15} className="text-accent-emerald flex-shrink-0" />
                     )}
                   </button>
@@ -271,7 +281,7 @@ export default function ThreatDetection() {
                 Upload Custom CSV Stream (Optional)
               </span>
               <p className="text-2xs text-text-muted mt-0.5">
-                Supports CICIDS2017, NSL-KDD, UNSW-NB15 flow exports up to 50 MB
+                Browser uploads support files up to 50 MB. Discover larger local CICIDS2017 files from the Dataset Repository.
               </p>
             </div>
             {file && (
@@ -366,7 +376,9 @@ export default function ThreatDetection() {
 
             <button
               onClick={handleAnalyse}
-              disabled={(!selectedDatasetId && !selectedDataset) || running}
+              disabled={
+                (!selectedDatasetId && (!availableDatasets.length || file)) || running
+              }
               className="ck-btn-primary px-5 py-2.5 text-xs font-semibold flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed shadow-glow-sm cursor-pointer"
             >
               {running ? (

@@ -1,1 +1,1 @@
-# CyberKavach AI Configuration Package
+﻿from .celery import app as celery_app

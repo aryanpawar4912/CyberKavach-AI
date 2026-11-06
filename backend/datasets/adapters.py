@@ -5,8 +5,18 @@ CICIDS_KEY_COLS = {'destination port', 'flow duration', 'total fwd packets', 'to
 NSL_KDD_KEY_COLS = {'duration', 'protocol_type', 'service', 'flag', 'src_bytes', 'dst_bytes', 'class', 'label'}
 UNSW_KEY_COLS = {'dur', 'proto', 'service', 'state', 'spkts', 'dpkts', 'attack_cat', 'label'}
 
+
+def _normalise_label_value(value):
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return None
+    text = str(value).strip()
+    if not text or text.casefold() in {'nan', 'none', 'null', 'n/a', 'na'}:
+        return None
+    return text
+
+
 def detect_schema(columns):
-    lowered = {c.strip().lower() for c in columns}
+    lowered = {str(c).strip().lower() for c in columns}
     if len(lowered.intersection(CICIDS_KEY_COLS)) >= 3:
         return 'cicids2017'
     if len(lowered.intersection(NSL_KDD_KEY_COLS)) >= 3:
@@ -15,12 +25,14 @@ def detect_schema(columns):
         return 'unsw_nb15'
     return 'generic'
 
+
 def find_label_column(df):
-    candidates = ['label', 'class', 'attack_cat', 'target', 'category', 'status']
+    candidates = {'label', 'class', 'attack_cat', 'target', 'category', 'status'}
     for c in df.columns:
-        if c.strip().lower() in candidates:
+        if str(c).strip().lower() in candidates:
             return c
     return None
+
 
 def preprocess_dataframe(df, max_rows=50000):
     """
@@ -30,10 +42,11 @@ def preprocess_dataframe(df, max_rows=50000):
     - Fill/drop infinities and NaNs
     - Separate features and target
     """
+    df = df.copy()
     if len(df) > max_rows:
         df = df.sample(n=max_rows, random_state=42)
 
-    df.columns = [c.strip() for c in df.columns]
+    df.columns = [str(c).strip() for c in df.columns]
 
     # Replace inf with nan and fill
     df.replace([np.inf, -np.inf], np.nan, inplace=True)
@@ -41,10 +54,13 @@ def preprocess_dataframe(df, max_rows=50000):
     label_col = find_label_column(df)
     labels = None
     if label_col:
-        labels = df[label_col].astype(str).str.strip()
-        features = df.drop(columns=[label_col])
+        label_series = df[label_col].map(_normalise_label_value)
+        valid_rows = label_series.notna()
+        features = df.loc[valid_rows].drop(columns=[label_col]).copy()
+        labels = label_series.loc[valid_rows].reset_index(drop=True)
+        features = features.reset_index(drop=True)
     else:
-        features = df
+        features = df.copy()
 
     numeric_cols = features.select_dtypes(include=[np.number]).columns.tolist()
     categorical_cols = [

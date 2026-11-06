@@ -18,7 +18,10 @@ from .services import (
 
 
 def _requested_dataset_id(request):
-    raw_dataset_id = request.query_params.get('dataset_id')
+    raw_dataset_id = request.query_params.get('dataset_id', '')
+    if raw_dataset_id is None:
+        return None, None
+    raw_dataset_id = str(raw_dataset_id).strip()
     if not raw_dataset_id:
         return None, None
     try:

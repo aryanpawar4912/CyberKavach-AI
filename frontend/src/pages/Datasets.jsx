@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Upload, Trash2, Eye, Database, AlertTriangle, CheckCircle,
-  X, Play, FileText, Layers, Tag, ChevronRight
+  Upload, Trash2, Eye, Database, X, Play, FileText, Layers, Tag, RefreshCw
 } from 'lucide-react';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/States';
 import { datasetService } from '../services/datasetService';
@@ -15,17 +14,82 @@ const STATUS_LABELS = {
   error: 'Format Error',
 };
 
+const DISCOVERY_STATUS_LABELS = {
+  pending: 'Pending validation',
+  scanning: 'Scanning',
+  validating: 'Validating',
+  imported: 'Imported',
+  failed: 'Failed',
+  duplicate: 'Duplicate',
+};
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return 'N/A';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = bytes;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return `${value.toFixed(unitIndex ? 1 : 0)} ${units[unitIndex]}`;
+}
+
 export default function Datasets() {
   const [datasets, setDatasets] = useState([]);
+  const [discoveredFiles, setDiscoveredFiles] = useState([]);
+  const [selectedFileIds, setSelectedFileIds] = useState([]);
+  const [importJob, setImportJob] = useState(null);
+  const [discoveryLoading, setDiscoveryLoading] = useState(false);
+  const [discoveryMessage, setDiscoveryMessage] = useState('');
+  const [importError, setImportError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
+  const [qualityReport, setQualityReport] = useState(null);
+  const [qualityLoading, setQualityLoading] = useState(false);
   const { addNotification } = useApp();
   const navigate = useNavigate();
+  const importing = ['pending', 'processing'].includes(importJob?.status);
+  const importJobId = importJob?.id;
+  const importJobStatus = importJob?.status;
 
   useEffect(() => {
     fetchDatasets();
+    loadDiscoveredFiles();
   }, []);
+
+  useEffect(() => {
+    if (!importJobId || ['imported', 'failed'].includes(importJobStatus)) return undefined;
+    let active = true;
+    let timer;
+    const poll = async () => {
+      try {
+        const progress = await datasetService.importProgress(importJobId);
+        if (!active) return;
+        setImportJob(progress);
+        if (['imported', 'failed'].includes(progress.status)) {
+          await Promise.all([fetchDatasets(), loadDiscoveredFiles()]);
+          setDiscoveryMessage(
+            `Import finished: ${progress.imported_files} imported, ${progress.duplicate_files} duplicate, ${progress.failed_files} failed.`,
+          );
+        } else {
+          timer = window.setTimeout(poll, 1200);
+        }
+      } catch (requestError) {
+        if (active) {
+          setImportError(
+            requestError.response?.data?.error || 'Could not retrieve dataset import progress.',
+          );
+        }
+      }
+    };
+    timer = window.setTimeout(poll, 400);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [importJobId, importJobStatus]);
 
   async function fetchDatasets() {
     try {
@@ -33,10 +97,83 @@ export default function Datasets() {
       const data = await datasetService.list();
       setDatasets(data.results || data || []);
       setError('');
-    } catch (e) {
+    } catch {
       setError('Could not connect to repository service. Please ensure backend is running.');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadDiscoveredFiles() {
+    try {
+      const response = await datasetService.discovered();
+      const files = response.results || [];
+      setDiscoveredFiles(files);
+      setSelectedFileIds((current) => current.filter((id) =>
+        files.some((item) => item.id === id && !['imported', 'duplicate'].includes(item.status)),
+      ));
+    } catch (requestError) {
+      setImportError(
+        requestError.response?.data?.error || 'Could not load discovered local datasets.',
+      );
+    }
+  }
+
+  async function discoverLocalFiles() {
+    try {
+      setDiscoveryLoading(true);
+      setDiscoveryMessage('');
+      setImportError('');
+      const response = await datasetService.discover();
+      const files = response.results || [];
+      setDiscoveredFiles(files);
+      setSelectedFileIds(
+        files.filter((item) => !['imported', 'duplicate'].includes(item.status))
+          .map((item) => item.id),
+      );
+      setDiscoveryMessage(`${response.count} local CSV file(s) discovered.`);
+    } catch (requestError) {
+      setImportError(
+        requestError.response?.data?.error || 'Local dataset discovery failed.',
+      );
+    } finally {
+      setDiscoveryLoading(false);
+    }
+  }
+
+  function toggleFileSelection(fileId) {
+    setSelectedFileIds((current) => current.includes(fileId)
+      ? current.filter((id) => id !== fileId)
+      : [...current, fileId]);
+  }
+
+  async function importFiles(fileIds) {
+    if (!fileIds.length) return;
+    try {
+      setImportError('');
+      setDiscoveryMessage('');
+      const job = await datasetService.importFiles(fileIds);
+      setImportJob(job);
+    } catch (requestError) {
+      setImportError(
+        requestError.response?.data?.error || 'The selected datasets could not be imported.',
+      );
+    }
+  }
+
+  async function openDatasetDetails(dataset) {
+    setSelected(dataset);
+    setQualityReport(null);
+    setQualityLoading(true);
+    try {
+      const response = await datasetService.quality(dataset.id);
+      setQualityReport(response.quality_report || {});
+    } catch (requestError) {
+      setImportError(
+        requestError.response?.data?.error || 'Dataset quality details could not be loaded.',
+      );
+    } finally {
+      setQualityLoading(false);
     }
   }
 
@@ -50,7 +187,7 @@ export default function Datasets() {
         message: `Dataset "${name}" removed from repository.`,
         time: 'Just now',
       });
-    } catch (e) {
+    } catch {
       alert('Failed to delete dataset.');
     }
   }
@@ -65,16 +202,27 @@ export default function Datasets() {
             <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald animate-pulse" />
           </h1>
           <p className="text-2xs text-text-muted">
-            Uploaded CSV metadata and processing status from the backend
+            Uploaded and locally discovered CSV datasets
           </p>
         </div>
-        <Link
-          to="/threat-detection"
-          className="ck-btn-primary flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer shadow-glow-sm"
-        >
-          <Upload size={13} />
-          <span>Ingest New Dataset</span>
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={discoverLocalFiles}
+            disabled={discoveryLoading || importing}
+            className="ck-btn flex items-center gap-1.5 text-xs px-3 py-1.5 disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={discoveryLoading ? 'animate-spin' : ''} />
+            {discoveryLoading ? 'Discovering…' : 'Discover Local Datasets'}
+          </button>
+          <Link
+            to="/threat-detection"
+            className="ck-btn-primary flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer shadow-glow-sm"
+          >
+            <Upload size={13} />
+            <span>Ingest New Dataset</span>
+          </Link>
+        </div>
       </div>
 
       {/* Advisory Note */}
@@ -88,6 +236,116 @@ export default function Datasets() {
       </div>
 
       <div className="flex-1 overflow-y-auto p-4">
+        {discoveryMessage && (
+          <div className="mb-3 rounded border border-accent-emerald/30 bg-bg-secondary px-3 py-2 text-xs text-accent-emerald">
+            {discoveryMessage}
+          </div>
+        )}
+        {importError && (
+          <div className="mb-3">
+            <ErrorState message={importError} onRetry={discoverLocalFiles} />
+          </div>
+        )}
+        {importJob && ['pending', 'processing'].includes(importJob.status) && (
+          <div className="mb-3 rounded border border-accent-cyan/30 bg-bg-secondary px-3 py-3">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="text-text-primary">Import job #{importJob.id}</span>
+              <span className="font-mono text-accent-cyan">
+                {importJob.completed_files} / {importJob.total_files} files
+              </span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded bg-bg-primary">
+              <div
+                className="h-full bg-accent-emerald transition-all"
+                style={{
+                  width: `${importJob.total_files
+                    ? (importJob.completed_files / importJob.total_files) * 100
+                    : 0}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {(discoveredFiles.length > 0 || discoveryLoading) && (
+          <section className="ck-card mb-4 overflow-hidden border-[#1E2E28]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3">
+              <div>
+                <h2 className="text-sm font-semibold text-text-primary">Local CICIDS2017 files</h2>
+                <p className="text-2xs text-text-muted">
+                  Files are validated and registered in place; originals are not copied or modified.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => importFiles(selectedFileIds)}
+                  disabled={!selectedFileIds.length || importing}
+                  className="ck-btn-primary px-3 py-1.5 text-xs disabled:opacity-50"
+                >
+                  Import Selected ({selectedFileIds.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => importFiles(discoveredFiles
+                    .filter((item) => !['imported', 'duplicate'].includes(item.status))
+                    .map((item) => item.id))}
+                  disabled={
+                    !discoveredFiles.some((item) => !['imported', 'duplicate'].includes(item.status))
+                    || importing
+                  }
+                  className="ck-btn px-3 py-1.5 text-xs disabled:opacity-50"
+                >
+                  Import All
+                </button>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="ck-table">
+                <thead>
+                  <tr>
+                    <th>Select</th><th>CSV File</th><th>File Size</th>
+                    <th>Validation / Import</th><th>Labels / Issue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {discoveredFiles.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${item.filename}`}
+                          checked={selectedFileIds.includes(item.id)}
+                          disabled={['imported', 'duplicate'].includes(item.status)}
+                          onChange={() => toggleFileSelection(item.id)}
+                        />
+                      </td>
+                      <td className="max-w-xs truncate text-text-primary">{item.filename}</td>
+                      <td className="font-mono text-xs text-text-secondary">
+                        {formatBytes(item.file_size_bytes)}
+                      </td>
+                      <td className={`text-xs ${
+                        item.status === 'imported' ? 'text-status-safe'
+                          : item.status === 'failed' ? 'text-status-critical'
+                            : item.status === 'duplicate' ? 'text-status-warning'
+                              : 'text-text-secondary'
+                      }`}>
+                        {DISCOVERY_STATUS_LABELS[item.status] || item.status}
+                      </td>
+                      <td className="max-w-sm text-xs text-text-muted">
+                        {item.error_message || (
+                          Object.keys(item.quality_report?.label_distribution || {}).join(', ')
+                          || (item.status === 'pending' ? 'Not validated yet' : '—')
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
         {loading && <LoadingState message="Fetching dataset catalog…" />}
         {error && <ErrorState message={error} onRetry={fetchDatasets} />}
 
@@ -95,7 +353,7 @@ export default function Datasets() {
           <EmptyState
             icon={Database}
             title="No datasets found"
-            description="Upload a CSV dataset from the Threat Detection engine to populate repository."
+            description="Discover the local CICIDS2017 CSVs or upload a CSV from the Threat Detection engine."
           />
         )}
 
@@ -155,7 +413,7 @@ export default function Datasets() {
                     <td className="text-right">
                       <div className="flex items-center justify-end gap-2">
                         <button
-                          onClick={() => setSelected(d)}
+                          onClick={() => openDatasetDetails(d)}
                           className="ck-btn px-2 py-1 text-2xs text-accent-emerald hover:border-accent-emerald flex items-center gap-1 cursor-pointer"
                         >
                           <Eye size={11} /> View Schema
@@ -200,6 +458,27 @@ export default function Datasets() {
             </div>
 
             <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+              {qualityLoading && (
+                <p className="text-xs text-text-muted">Loading data quality report…</p>
+              )}
+              {qualityReport && Object.keys(qualityReport).length > 0 && (
+                <div className="grid grid-cols-2 gap-2 rounded border border-border bg-bg-secondary p-3 text-xs md:grid-cols-4">
+                  <span>Duplicate rows: <strong>{qualityReport.duplicate_rows ?? 'N/A'}</strong></span>
+                  <span>Invalid records: <strong>{qualityReport.invalid_records ?? 'N/A'}</strong></span>
+                  <span>Empty rows: <strong>{qualityReport.empty_rows ?? 'N/A'}</strong></span>
+                  <span>Label column: <strong>{qualityReport.label_column || 'N/A'}</strong></span>
+                  <span>
+                    Positive infinity: <strong>
+                      {Object.values(qualityReport.positive_infinity || {}).reduce((sum, count) => sum + count, 0)}
+                    </strong>
+                  </span>
+                  <span>
+                    Negative infinity: <strong>
+                      {Object.values(qualityReport.negative_infinity || {}).reduce((sum, count) => sum + count, 0)}
+                    </strong>
+                  </span>
+                </div>
+              )}
               {/* Metrics Grid */}
               <div className="grid grid-cols-4 gap-2.5">
                 <div className="p-3 bg-bg-secondary rounded border border-border">

@@ -1,5 +1,8 @@
 import json
+import tempfile
 import uuid
+from pathlib import Path
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -9,8 +12,14 @@ from django.utils import timezone
 
 from alerts.models import SecurityAlert
 from audit.models import AuditLog
-from datasets.models import Dataset
+from datasets.models import Dataset, DatasetFile, DatasetImportJob
 from datasets.adapters import preprocess_dataframe
+from datasets.local_import import (
+    _import_one,
+    _run_import_job,
+    _validate_csv,
+    discover_local_files,
+)
 from detection.models import DetectionRecord
 from incidents.models import Incident
 from machine_learning.models import TrainedModel
@@ -413,6 +422,232 @@ class CyberKavachAPITests(TestCase):
         self.uploaded_files.append(dataset.file.name)
         with self.assertRaisesMessage(ValueError, 'no supported ground-truth label'):
             train_threat_model(dataset)
+
+
+class LocalDatasetImportTests(TestCase):
+    CICIDS_FILENAMES = (
+        'Monday-WorkingHours.pcap_ISCX.csv',
+        'Tuesday-WorkingHours.pcap_ISCX.csv',
+        'Wednesday-workingHours.pcap_ISCX.csv',
+        'Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv',
+        'Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv',
+        'Friday-WorkingHours-Morning.pcap_ISCX.csv',
+        'Friday-WorkingHours-Afternoon-DDoS.pcap_ISCX.csv',
+        'Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv',
+    )
+
+    def setUp(self):
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        self.dataset_root = Path(temporary_directory.name)
+        self.settings_override = override_settings(
+            CICIDS2017_DATASET_DIR=self.dataset_root,
+        )
+        self.settings_override.enable()
+        self.addCleanup(self.settings_override.disable)
+        self.user = User.objects.create_user(username='importanalyst')
+        self.client = Client()
+        self.client.force_login(self.user)
+        self.uploaded_files = []
+
+    def tearDown(self):
+        for filename in self.uploaded_files:
+            default_storage.delete(filename)
+
+    def create_dataset(self):
+        return Dataset.objects.create(
+            name='flows.csv',
+            file='datasets/flows.csv',
+            rows=4,
+            columns=3,
+            status='ready',
+        )
+
+    def write_csv(self, filename, content=None):
+        if content is None:
+            content = (
+                'Destination Port,Flow Duration,Label\n'
+                '80,10,BENIGN\n'
+                '443,20,DDoS\n'
+            )
+        path = self.dataset_root / filename
+        path.write_text(content, encoding='utf-8')
+        return path
+
+    def test_discovers_all_eight_local_cicids_files_without_copying_them(self):
+        for filename in self.CICIDS_FILENAMES:
+            self.write_csv(filename)
+
+        discovered = discover_local_files()
+
+        self.assertEqual(len(discovered), 8)
+        self.assertEqual(
+            {item.filename for item in discovered},
+            set(self.CICIDS_FILENAMES),
+        )
+        self.assertTrue(all(item.status == 'pending' for item in discovered))
+        self.assertTrue(all(len(item.sha256) == 64 for item in discovered))
+        self.assertEqual(Dataset.objects.count(), 0)
+
+    def test_repeated_discovery_reuses_the_same_file_records(self):
+        self.write_csv('stable.csv')
+
+        first = discover_local_files()
+        second = discover_local_files()
+
+        self.assertEqual([item.pk for item in first], [item.pk for item in second])
+        self.assertEqual(DatasetFile.objects.count(), 1)
+
+    def test_chunked_validation_records_counts_labels_infinities_and_duplicates(self):
+        path = self.write_csv(
+            'quality.csv',
+            'Destination Port,Flow Duration,Label\n'
+            '80,10,BENIGN\n'
+            '80,10,BENIGN\n'
+            '443,inf, DDoS\n'
+            ',20,\n'
+            '8080,30,PortScan\n',
+        )
+
+        with patch('datasets.local_import.CHUNK_SIZE', 2):
+            report = _validate_csv(path)
+
+        self.assertEqual(report['rows'], 5)
+        self.assertEqual(report['columns'], 3)
+        self.assertEqual(report['duplicate_rows'], 1)
+        self.assertEqual(report['positive_infinity']['Flow Duration'], 1)
+        self.assertEqual(report['label_distribution'], {
+            ' DDoS': 1,
+            'BENIGN': 2,
+            'PortScan': 1,
+        })
+        self.assertEqual(report['invalid_records'], 1)
+
+    def test_missing_label_column_and_malformed_csv_are_rejected(self):
+        missing_label = self.write_csv('missing-label.csv', 'Feature\n1\n2\n')
+        with self.assertRaisesMessage(ValueError, 'No supported target label column'):
+            _validate_csv(missing_label)
+
+        malformed = self.write_csv(
+            'malformed.csv',
+            'Feature,Label\n1,BENIGN\n2,"unterminated\n',
+        )
+        with self.assertRaisesMessage(ValueError, 'could not be parsed'):
+            _validate_csv(malformed)
+
+    def test_sha256_duplicate_is_tracked_without_duplicate_dataset_registration(self):
+        content = 'Destination Port,Flow Duration,Label\n80,10,BENIGN\n443,20,DDoS\n'
+        first_path = self.write_csv('first.csv', content)
+        self.write_csv('second.csv', content)
+        first, second = discover_local_files()
+
+        self.assertEqual(first.sha256, second.sha256)
+        self.assertEqual(_import_one(first), 'imported')
+        self.assertEqual(_import_one(second), 'duplicate')
+        self.assertEqual(Dataset.objects.filter(is_demo=False).count(), 1)
+        second.refresh_from_db()
+        self.assertEqual(second.status, 'duplicate')
+        self.assertEqual(second.duplicate_of_id, first.pk)
+        self.assertTrue(first_path.exists())
+
+    def test_import_api_is_authenticated_and_registers_existing_file_for_ml(self):
+        self.write_csv(
+            'cicids.csv',
+            'Destination Port,Flow Duration,Label\n'
+            '80,10,BENIGN\n443,20,DDoS\n22,30,BENIGN\n'
+            '8080,40,DDoS\n53,50,BENIGN\n25,60,DDoS\n'
+            '110,70,BENIGN\n445,80,DDoS\n21,90,BENIGN\n'
+            '139,100,DDoS\n',
+        )
+        anonymous = Client()
+        self.assertEqual(anonymous.post('/api/v1/datasets/discover/').status_code, 401)
+        self.assertEqual(anonymous.get('/api/v1/datasets/discovered/').status_code, 401)
+
+        discovered = self.client.post('/api/v1/datasets/discover/')
+        self.assertEqual(discovered.status_code, 200)
+        file_id = discovered.json()['results'][0]['id']
+
+        with patch('datasets.views.start_import_job', side_effect=lambda job: _run_import_job(job.pk)):
+            started = self.client.post(
+                '/api/v1/datasets/import/',
+                data=json.dumps({'file_ids': [file_id]}),
+                content_type='application/json',
+            )
+        self.assertEqual(started.status_code, 202)
+        progress = self.client.get(
+            f"/api/v1/datasets/import-progress/{started.json()['id']}/"
+        )
+        self.assertEqual(progress.status_code, 200)
+        self.assertEqual(progress.json()['status'], 'imported')
+        self.assertEqual(progress.json()['imported_files'], 1)
+        other_client = Client()
+        other_user = User.objects.create_user(username='other_importanalyst')
+        other_client.force_login(other_user)
+        self.assertEqual(
+            other_client.get(
+                f"/api/v1/datasets/import-progress/{started.json()['id']}/"
+            ).status_code,
+            404,
+        )
+
+        listing = self.client.get('/api/v1/datasets/')
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.json()['count'], 1)
+        dataset = Dataset.objects.get()
+        self.assertFalse(dataset.is_demo)
+        self.assertEqual(dataset.status, 'ready')
+        self.assertEqual(dataset.label_distribution, {'BENIGN': 5, 'DDoS': 5})
+        self.assertEqual(dataset.file.name, '')
+        self.assertEqual(TrainedModel.objects.count(), 0)
+        self.assertNotIn('relative_path', discovered.json()['results'][0])
+        self.assertEqual(self.client.get(
+            f'/api/v1/datasets/{dataset.pk}/quality/'
+        ).status_code, 200)
+        self.assertEqual(self.client.get(
+            f'/api/v1/datasets/{dataset.pk}/labels/'
+        ).json()['target_labels'], ['BENIGN', 'DDoS'])
+        self.assertEqual(DatasetImportJob.objects.count(), 1)
+        models_directory = self.dataset_root / 'models'
+        models_directory.mkdir()
+        with override_settings(MODELS_DIR=models_directory):
+            trained = train_threat_model(dataset, model_name='decision_tree')
+        self.assertEqual(set(trained['target_classes']), {'BENIGN', 'DDoS'})
+
+    def test_failed_interrupted_import_can_be_retried(self):
+        self.write_csv('retry.csv')
+        discovered = discover_local_files()[0]
+        job = DatasetImportJob.objects.create(
+            file_ids=[discovered.pk],
+            total_files=1,
+            created_by=self.user,
+        )
+        with patch('datasets.local_import._validate_csv', side_effect=RuntimeError('interrupted')):
+            _run_import_job(job.pk)
+        discovered.refresh_from_db()
+        job.refresh_from_db()
+        self.assertEqual(discovered.status, 'failed')
+        self.assertEqual(job.status, 'failed')
+
+        retry = DatasetImportJob.objects.create(
+            file_ids=[discovered.pk],
+            total_files=1,
+            created_by=self.user,
+        )
+        _run_import_job(retry.pk)
+        discovered.refresh_from_db()
+        retry.refresh_from_db()
+        self.assertEqual(discovered.status, 'imported')
+        self.assertEqual(retry.status, 'imported')
+        self.assertEqual(Dataset.objects.count(), 1)
+
+    def test_import_rejects_a_database_path_that_escapes_the_configured_root(self):
+        self.write_csv('safe.csv')
+        discovered = discover_local_files()[0]
+        discovered.relative_path = '../outside.csv'
+        discovered.save(update_fields=['relative_path'])
+
+        with self.assertRaisesMessage(ValueError, 'outside the configured dataset directory'):
+            _import_one(discovered)
 
     def test_prediction_rejects_a_dataset_that_is_not_fully_processed(self):
         dataset = Dataset.objects.create(

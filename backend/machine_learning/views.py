@@ -7,6 +7,12 @@ from .pipeline import train_threat_model
 from datasets.models import Dataset
 from audit.models import AuditLog
 from rest_framework.exceptions import ValidationError
+import uuid
+from django.db import transaction
+from .models import TrainingTask
+
+# Import the Celery task lazily to avoid circular imports at module load.
+from .tasks import train_model_task
 
 
 def models_for_request(request):
@@ -22,7 +28,7 @@ def models_for_request(request):
 
 
 class ModelViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = TrainedModel.objects.all().order_by('-trained_at')
+    queryset = TrainedModel.objects.all().order_by('-id')
     serializer_class = TrainedModelSerializer
 
     def get_queryset(self):
@@ -55,6 +61,116 @@ class ModelEvaluationMetricsView(APIView):
 
 class ModelTrainView(APIView):
     def post(self, request):
+        # ------------------------------------------------------------------
+        #   Validate input parameters
+        # ------------------------------------------------------------------
+        data = request.data
+        dataset_id = data.get('dataset_id')
+        model_name = data.get('model_name', 'random_forest')
+        classification_mode = data.get('classification_mode', 'multiclass')
+        test_size = data.get('test_size', 0.20)
+        random_state = data.get('random_state', 42)
+        # Optional extra training configuration (dict)
+        training_config = data.get('training_config', {})
+
+        # ---- model name validation ----
+        if model_name not in dict(TrainedModel.MODEL_CHOICES):
+            return Response({
+                'error': f'Unsupported model_name "{model_name}".'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # ---- classification mode validation ----
+        if classification_mode not in dict(TrainedModel.CLASSIFICATION_MODE_CHOICES):
+            return Response({
+                'error': f'classification_mode must be one of "binary" or "multiclass".'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # ---- test_size validation ----
+        try:
+            test_size = float(test_size)
+            if not (0.0 < test_size < 1.0):
+                raise ValueError()
+        except (ValueError, TypeError):
+            return Response({
+                'error': 'test_size must be a float between 0 and 1 (exclusive).'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # ---- random_state validation ----
+        try:
+            random_state = int(random_state)
+        except (ValueError, TypeError):
+            return Response({
+                'error': 'random_state must be an integer.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # ---- dataset resolution (reject demo datasets) ----
+        if dataset_id:
+            try:
+                dataset = Dataset.objects.get(
+                    id=int(dataset_id),
+                    status='ready',
+                    is_demo=False,
+                )
+            except (ValueError, Dataset.DoesNotExist):
+                return Response({
+                    'error': 'Specified dataset does not exist or is a demo dataset.'
+                }, status=status.HTTP_404_NOT_FOUND)
+        else:
+            # pick latest non‑demo ready dataset
+            dataset = (
+                Dataset.objects.filter(status='ready', is_demo=False)
+                .order_by('-uploaded_at')
+                .first()
+            )
+            if not dataset:
+                return Response({
+                    'error': 'No non‑demo ready dataset available.'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+        # ------------------------------------------------------------------
+        #   Enqueue Celery training task (Phase 2 will ensure reliability)
+        # ------------------------------------------------------------------
+
+
+        # Generate a public UUID for the task.
+        public_task_id = str(uuid.uuid4())
+
+        # Create the TrainingTask record inside an atomic transaction.
+        with transaction.atomic():
+            training_task = TrainingTask.objects.create(
+                task_id=public_task_id,
+                dataset=dataset,
+                model_name=model_name,
+                classification_mode=classification_mode,
+                status='pending',
+                training_config=training_config or {},
+            )
+
+            # Defer Celery dispatch until the transaction commits.
+            def _dispatch_task():
+                celery_result = train_model_task.delay(
+                    dataset_id=dataset.id,
+                    model_name=model_name,
+                    classification_mode=classification_mode,
+                    test_size=test_size,
+                    random_state=random_state,
+                    training_config=training_config,
+                    task_id=public_task_id,
+                )
+                # Save Celery ID for reference.
+                training_task.celery_task_id = celery_result.id
+                training_task.save(update_fields=['celery_task_id'])
+
+            transaction.on_commit(_dispatch_task)
+
+        return Response({
+            'task_id': public_task_id,
+            'detail': (
+                'Training job accepted. Poll /ml/training/status/{task_id}/ '
+                'for progress.'
+            ),
+        }, status=status.HTTP_202_ACCEPTED)
+
         dataset_id = request.data.get('dataset_id')
         model_name = request.data.get('model_name', 'random_forest')
 
@@ -67,10 +183,11 @@ class ModelTrainView(APIView):
             if not dataset:
                 return Response({'error': 'No dataset available. Please upload a dataset first.'}, status=status.HTTP_400_BAD_REQUEST)
         else:
-            if not str(dataset_id).isdigit():
+            dataset_id = str(dataset_id).strip()
+            if not dataset_id.isdigit():
                 return Response({'error': 'dataset_id must be a positive integer.'}, status=status.HTTP_400_BAD_REQUEST)
             try:
-                dataset = Dataset.objects.get(id=dataset_id, status='ready', is_demo=False)
+                dataset = Dataset.objects.get(id=int(dataset_id), status='ready', is_demo=False)
             except Dataset.DoesNotExist:
                 return Response({'error': 'Specified dataset does not exist.'}, status=status.HTTP_404_NOT_FOUND)
 
