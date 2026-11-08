@@ -6,6 +6,9 @@ class TrainedModel(models.Model):
         ('random_forest', 'Random Forest'),
         ('decision_tree', 'Decision Tree'),
         ('svm', 'Support Vector Machine'),
+        ('knn', 'K-Nearest Neighbors'),
+        ('logistic_regression', 'Logistic Regression'),
+        ('naive_bayes', 'Gaussian Naive Bayes'),
     ]
 
     model_name = models.CharField(max_length=50, choices=MODEL_CHOICES)

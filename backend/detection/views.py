@@ -1,5 +1,4 @@
 import os
-import joblib
 import pandas as pd
 import numpy as np
 from rest_framework import viewsets, status
@@ -10,9 +9,9 @@ from django.utils.dateparse import parse_date
 from .models import DetectionRecord
 from .serializers import DetectionRecordSerializer
 from datasets.models import Dataset
-from datasets.adapters import preprocess_dataframe
+from datasets.adapters import find_label_column
 from machine_learning.models import TrainedModel
-from machine_learning.pipeline import train_threat_model
+from machine_learning.pipeline import train_threat_model, predict_with_artifact
 from alerts.models import SecurityAlert
 from audit.models import AuditLog
 from dashboard.services import BENIGN_LABELS, UNKNOWN_LABELS
@@ -68,39 +67,55 @@ class DetectionPredictView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        # Load model bundle
+        # Verify the trained model artifact.
         if not os.path.isfile(trained_model.artifact_path):
             return Response(
                 {'error': 'The trained model artifact is unavailable.'},
                 status=status.HTTP_409_CONFLICT,
             )
+
+        # Read the original sample for prediction and metadata extraction.
         try:
-            bundle = joblib.load(trained_model.artifact_path)
-        except (OSError, ValueError, KeyError) as exc:
+            df_raw = pd.read_csv(dataset.file.path, nrows=200)
+        except (OSError, ValueError, UnicodeDecodeError, pd.errors.ParserError):
             return Response(
-                {'error': f'Unable to load the trained model artifact: {exc}'},
+                {'error': 'Unable to read the dataset sample.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Use the same saved preprocessing pipeline used during training.
+        try:
+            preds, confs = predict_with_artifact(
+                trained_model.artifact_path,
+                df_raw,
+                return_confidence=True,
+            )
+        except Exception:
+            return Response(
+                {'error': 'Threat prediction failed. Check the dataset and trained model.'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-        clf = bundle['model']
-        scaler = bundle['scaler']
-        expected_features = bundle['features']
 
-        # Load sample for prediction (up to 200 rows)
-        df_raw = pd.read_csv(dataset.file.path, nrows=200)
-        X_infer, _, _ = preprocess_dataframe(df_raw, max_rows=200)
+        # Ensure predictions, confidence scores, and source rows remain aligned.
+        if len(preds) != len(df_raw):
+            return Response(
+                {'error': 'Prediction output does not match the dataset sample.'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
-        # Reindex features to match trained scaler
-        for col in expected_features:
-            if col not in X_infer.columns:
-                X_infer[col] = 0.0
-        X_infer = X_infer[expected_features]
+        if confs is not None and len(confs) != len(preds):
+            return Response(
+                {'error': 'Prediction confidence output is inconsistent.'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
-        X_infer_scaled = scaler.transform(X_infer)
-        preds = clf.predict(X_infer_scaled)
-
-        confs = None
-        if hasattr(clf, 'predict_proba'):
-            confs = [float(np.max(p)) for p in clf.predict_proba(X_infer_scaled)]
+        # Exclude the groundtruth label from the displayed feature values.
+        label_col = find_label_column(df_raw)
+        feature_df = (
+            df_raw.drop(columns=[label_col])
+            if label_col
+            else df_raw.copy()
+        )
 
         records_to_create = []
         alerts_to_create = []
@@ -137,10 +152,20 @@ class DetectionPredictView(APIView):
                     destination_port = int(row[port_column])
                 except (TypeError, ValueError, OverflowError):
                     destination_port = None
-            feature_values = {
-                str(key): value.item() if hasattr(value, 'item') else value
-                for key, value in X_infer.iloc[i].items()
-            }
+            feature_values = {}
+            for key, value in feature_df.iloc[i].items():
+                if pd.isna(value):
+                    feature_values[str(key)] = None
+                    continue
+
+                native_value = value.item() if hasattr(value, 'item') else value
+
+                if isinstance(native_value, float) and not np.isfinite(native_value):
+                    feature_values[str(key)] = None
+                elif isinstance(native_value, (str, int, float, bool)):
+                    feature_values[str(key)] = native_value
+                else:
+                    feature_values[str(key)] = str(native_value)
 
             rec = DetectionRecord(
                 dataset=dataset,
