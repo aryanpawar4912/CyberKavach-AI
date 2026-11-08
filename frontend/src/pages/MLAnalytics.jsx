@@ -13,6 +13,9 @@ const ALGORITHMS = [
   { key: 'random_forest', label: 'Random Forest', type: 'Ensemble Bagging', desc: '50 Estimators, max-depth 12' },
   { key: 'decision_tree', label: 'Decision Tree', type: 'Single Tree Partition', desc: 'Gini Impurity, max-depth 12' },
   { key: 'svm', label: 'Support Vector Machine', type: 'Linear Support Vector', desc: 'Max-iter 2000, L2 penalty' },
+  { key: 'knn', label: 'K-Nearest Neighbors', type: 'Instance-Based', desc: '5 Neighbors, uniform weights' },
+  { key: 'logistic_regression', label: 'Logistic Regression', type: 'Linear Classifier', desc: 'Max-iter 1000, L2 penalty' },
+  { key: 'naive_bayes', label: 'Gaussian Naive Bayes', type: 'Bayesian Probabilistic', desc: 'Continuous Gaussian likelihood' },
 ];
 
 function MetricRow({ label, value, color }) {

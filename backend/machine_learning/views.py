@@ -57,6 +57,10 @@ class ModelTrainView(APIView):
     def post(self, request):
         dataset_id = request.data.get('dataset_id')
         model_name = request.data.get('model_name', 'random_forest')
+        hyperparams = request.data.get('hyperparams')
+
+        if hyperparams is not None and not isinstance(hyperparams, dict):
+            return Response({'error': 'hyperparams must be a dictionary if provided.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if model_name not in dict(TrainedModel.MODEL_CHOICES):
             return Response({'error': 'Unsupported model_name.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -75,11 +79,21 @@ class ModelTrainView(APIView):
                 return Response({'error': 'Specified dataset does not exist.'}, status=status.HTTP_404_NOT_FOUND)
 
         try:
-            metrics = train_threat_model(dataset, model_name=model_name)
-        except ValueError as exc:
+            metrics = train_threat_model(dataset, model_name=model_name, hyperparams=hyperparams)
+        except (ValueError, KeyError) as exc:
             return Response(
                 {'error': f'Model training cannot proceed: {exc}'},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+        except MemoryError as exc:
+            return Response(
+                {'error': f'Dataset too large for selected model: {exc}'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except Exception:
+            return Response(
+                {'error': 'An unexpected error occurred during model training.'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
         trained_model, _ = TrainedModel.objects.update_or_create(

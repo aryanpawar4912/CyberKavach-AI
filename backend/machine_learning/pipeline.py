@@ -105,6 +105,7 @@ def predict_with_artifact(artifact_path, raw_df, return_confidence=False):
 
     # Work on a copy of raw_df to avoid mutating caller's data
     raw_df = raw_df.copy()
+    raw_df.columns = [c.strip() for c in raw_df.columns]
     # Replace infinities with NaN (handles positive/negative infinity)
     raw_df.replace([np.inf, -np.inf], np.nan, inplace=True)
 
@@ -112,6 +113,13 @@ def predict_with_artifact(artifact_path, raw_df, return_confidence=False):
     label_col = find_label_column(raw_df)
     if label_col:
         raw_df = raw_df.drop(columns=[label_col])
+
+    expected_features = bundle.get('features')
+    if expected_features:
+        expected_stripped = [str(f).strip() for f in expected_features]
+        missing = [f for f in expected_stripped if f not in raw_df.columns]
+        if missing:
+            raise KeyError(f'Input data missing required feature(s): {", ".join(missing[:5])}')
 
     # Apply the same preprocessing used during training (without re‑fitting)
     X_processed = preprocessor.transform(raw_df)
@@ -168,6 +176,7 @@ def train_threat_model(dataset, model_name='random_forest', test_size=0.2, rando
     """
     # Load a controlled sample of rows; limited to 25k for memory safety
     df = pd.read_csv(dataset.file.path, nrows=25000)
+    df.columns = [c.strip() for c in df.columns]
 
     # Replace infinite values with NaN (does not affect source CSV)
     df.replace([np.inf, -np.inf], np.nan, inplace=True)
@@ -187,7 +196,7 @@ def train_threat_model(dataset, model_name='random_forest', test_size=0.2, rando
 
     if label_text is None:
         raise ValueError(
-            "This dataset has no supported groundtruth label column."
+            "This dataset has no supported ground-truth label column."
         )
 
     # Remove original missing, empty, and whitespace-only labels.

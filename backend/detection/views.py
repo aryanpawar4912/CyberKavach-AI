@@ -16,6 +16,51 @@ from alerts.models import SecurityAlert
 from audit.models import AuditLog
 from dashboard.services import BENIGN_LABELS, UNKNOWN_LABELS
 
+CRITICAL_ATTACKS = {'infiltration', 'heartbleed', 'ddos', 'bot', 'rootkit', 'backdoor'}
+HIGH_ATTACKS = {
+    'web attack', 'brute force', 'sql injection', 'dos', 'dos slowloris',
+    'dos slowhttptest', 'dos hulk', 'dos goldeneye'
+}
+MEDIUM_ATTACKS = {'portscan', 'reconnaissance', 'probe', 'ftp-patator', 'ssh-patator'}
+
+
+def determine_alert_severity(prediction, confidence=None):
+    """
+    Determine alert severity using defensible, documented rules:
+    - If calibrated probability confidence is available:
+        >= 0.85: critical
+        >= 0.70: high
+        >= 0.55: medium
+        < 0.55: low
+    - If confidence is unavailable (e.g. LinearSVC uncalibrated decision boundary):
+        Assign severity using threat impact taxonomy:
+        - Critical threats (Infiltration, Heartbleed, DDoS, Bot, Rootkit): critical
+        - High-impact threats (Web Attack, Brute Force, SQL Injection, DoS): high
+        - Reconnaissance / Probing (PortScan, Reconnaissance, Probe): medium
+        - Other classifications: low
+    """
+    if confidence is not None:
+        if confidence >= 0.85:
+            return 'critical'
+        elif confidence >= 0.70:
+            return 'high'
+        elif confidence >= 0.55:
+            return 'medium'
+        else:
+            return 'low'
+
+    norm = str(prediction or '').strip().casefold()
+    for cat in CRITICAL_ATTACKS:
+        if cat in norm:
+            return 'critical'
+    for cat in HIGH_ATTACKS:
+        if cat in norm:
+            return 'high'
+    for cat in MEDIUM_ATTACKS:
+        if cat in norm:
+            return 'medium'
+    return 'low'
+
 class DetectionPredictView(APIView):
     def post(self, request):
         dataset_id = request.data.get('dataset_id')
@@ -89,6 +134,16 @@ class DetectionPredictView(APIView):
                 trained_model.artifact_path,
                 df_raw,
                 return_confidence=True,
+            )
+        except (ValueError, KeyError) as exc:
+            return Response(
+                {'error': f'Invalid input data format: {exc}'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except FileNotFoundError:
+            return Response(
+                {'error': 'The trained model artifact is missing or unavailable.'},
+                status=status.HTTP_409_CONFLICT,
             )
         except Exception:
             return Response(
@@ -188,13 +243,14 @@ class DetectionPredictView(APIView):
                 normalized_prediction in supported_classes
                 and normalized_prediction not in BENIGN_LABELS | UNKNOWN_LABELS
             ):
-                severity = 'critical' if rec.confidence is not None and rec.confidence >= 0.85 else 'warning'
+                severity = determine_alert_severity(rec.prediction, rec.confidence)
                 alerts_to_create.append(SecurityAlert(
                     detection_record=rec,
                     severity=severity,
                     prediction=rec.prediction,
                     status='new',
-                    source_ip=rec.source_ip
+                    source_ip=rec.source_ip,
+                    model_name=trained_model.get_model_name_display(),
                 ))
 
         if alerts_to_create:

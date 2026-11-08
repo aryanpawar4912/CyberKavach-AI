@@ -137,7 +137,7 @@ export default function Explainability() {
                   </p>
                   {globalImportance.length
                     ? <ThreatBarChart data={globalImportance} height={180} />
-                    : <EmptyState title="Model importance unavailable" description="No measured global feature importance is stored for this record's model." />}
+                    : <EmptyState title="Model importance unavailable" description="No measured global feature importance is stored for this record's model (algorithms like KNN and Gaussian Naive Bayes do not assign linear or tree-based feature weights)." />}
                 </section>
               </>
             )}

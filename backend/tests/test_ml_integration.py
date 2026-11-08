@@ -271,6 +271,6 @@ class MLApiIntegrationTests(TestCase):
         error_message = response.json().get("error", "").lower()
 
         self.assertIn(
-            "no supported groundtruth label column",
+            "no supported ground-truth label column",
             error_message,
         )

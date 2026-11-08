@@ -13,6 +13,9 @@ const MODELS = [
   { id: 'random_forest', name: 'Random Forest', tag: 'Baseline Recommended' },
   { id: 'decision_tree', name: 'Decision Tree', tag: 'Fast Inference' },
   { id: 'svm', name: 'Support Vector Machine', tag: 'Linear Boundary' },
+  { id: 'knn', name: 'K-Nearest Neighbors', tag: 'Instance-Based' },
+  { id: 'logistic_regression', name: 'Logistic Regression', tag: 'Linear Probabilistic' },
+  { id: 'naive_bayes', name: 'Gaussian Naive Bayes', tag: 'Fast Probabilistic' },
 ];
 
 export default function ThreatDetection() {

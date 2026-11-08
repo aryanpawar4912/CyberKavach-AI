@@ -33,15 +33,20 @@ def preprocess_dataframe(df, max_rows=50000):
     if len(df) > max_rows:
         df = df.sample(n=max_rows, random_state=42)
 
+    df = df.copy()
     df.columns = [c.strip() for c in df.columns]
 
-    # Replace inf with nan and fill
+    # Replace inf with nan
     df.replace([np.inf, -np.inf], np.nan, inplace=True)
 
     label_col = find_label_column(df)
     labels = None
     if label_col:
-        labels = df[label_col].astype(str).str.strip()
+        raw_labels = df[label_col]
+        label_text = raw_labels.astype("string").str.strip()
+        valid_mask = raw_labels.notna() & label_text.notna() & label_text.ne("")
+        df = df.loc[valid_mask].reset_index(drop=True)
+        labels = label_text.loc[valid_mask].astype(str).reset_index(drop=True)
         features = df.drop(columns=[label_col])
     else:
         features = df
