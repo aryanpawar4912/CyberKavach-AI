@@ -21,6 +21,8 @@ import pandas as pd
 import numpy as np
 
 from django.test import TestCase, override_settings
+
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.contrib.auth import get_user_model
@@ -57,6 +59,8 @@ def generate_multiclass_dataset(rows=150):
     return df.to_csv(index=False).encode("utf-8")
 
 
+
+@override_settings(ML_INFERENCE_ENABLED=True)
 class MLAlgorithmsValidationTests(TestCase):
 
     @classmethod

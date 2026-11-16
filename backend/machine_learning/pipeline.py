@@ -78,13 +78,82 @@ def build_model_instance(model_name, hyperparams=None):
         raise ValueError(f'Unsupported model_name: {model_name}')
 
 
+# Supported live benchmark specifications
+VALIDATED_LIVE_BENCHMARK_MODEL = 'random_forest'
+VALIDATED_LIVE_TARGET_CLASSES = ['BENIGN', 'BruteForce', 'DDoS', 'PortScan']
+VALIDATED_LIVE_FEATURES = [
+    'Destination Port',
+    'Flow Duration',
+    'Total Fwd Packets',
+    'Total Backward Packets',
+    'Total Length of Fwd Packets',
+    'Flow IAT Mean',
+    'Init Win Bytes Fwd',
+    'SYN Flag Count',
+]
+
+
+def is_live_monitoring_eligible(artifact_path):
+    """Verify whether a model artifact is authorized and eligible for live network monitoring.
+
+    Only the authentic CICIDS2017 8-feature Random Forest benchmark model is authorized.
+    Synthetic unit-test models (e.g. 2-feature toys) and unsupported architectures are rejected.
+
+    Returns
+    -------
+    tuple(bool, str) – (is_eligible, reason)
+    """
+    if not artifact_path or not os.path.isfile(artifact_path):
+        return False, 'Artifact path does not exist on disk.'
+
+    try:
+        bundle = joblib.load(artifact_path)
+    except Exception as exc:
+        return False, f'Failed to load artifact: {exc}'
+
+    if not isinstance(bundle, dict):
+        return False, 'Artifact must be a valid dictionary bundle.'
+
+    model_name = bundle.get('model_name')
+    if model_name != VALIDATED_LIVE_BENCHMARK_MODEL:
+        return False, f"Model architecture '{model_name}' is not authorized for live monitoring. Only '{VALIDATED_LIVE_BENCHMARK_MODEL}' is supported."
+
+    features = bundle.get('features')
+    if not features:
+        return False, 'Artifact is missing feature schema definitions.'
+    features_stripped = [str(f).strip() for f in features]
+    expected_stripped = [str(f).strip() for f in VALIDATED_LIVE_FEATURES]
+    if features_stripped != expected_stripped:
+        return False, 'Feature schema does not match the validated 8-feature CICIDS2017 live benchmark.'
+
+    classes = bundle.get('classes')
+    if not classes:
+        return False, 'Artifact is missing target classes.'
+    classes_sorted = sorted([str(c).strip() for c in classes])
+    expected_classes_sorted = sorted([str(c).strip() for c in VALIDATED_LIVE_TARGET_CLASSES])
+    if classes_sorted != expected_classes_sorted:
+        return False, 'Class labels do not match validated CICIDS2017 attack taxonomy.'
+
+    # Check scaler compatibility
+    scaler = bundle.get('scaler')
+    if scaler is None:
+        return False, 'Artifact is missing scaler.'
+    if hasattr(scaler, 'n_features_in_') and scaler.n_features_in_ != len(VALIDATED_LIVE_FEATURES):
+        return False, f'Scaler dimensionality ({scaler.n_features_in_}) does not match expected {len(VALIDATED_LIVE_FEATURES)} features.'
+
+    return True, 'Model artifact is verified and eligible for live network monitoring.'
+
+
 def predict_with_artifact(artifact_path, raw_df, return_confidence=False):
     """Load a saved artifact and predict on a raw input DataFrame.
 
+    Supports both modern artifacts (equipped with a ``ColumnTransformer`` preprocessor)
+    and the legacy 8-feature benchmark Random Forest artifact via an exact-schema compatibility adapter.
+
     Parameters
     ----------
-    artifact_path: str – path to a joblib bundle created by ``train_threat_model``.
-    raw_df: pandas.DataFrame – raw (unprocessed) data rows.
+    artifact_path: str – path to a joblib bundle.
+    raw_df: pandas.DataFrame – raw data rows.
     return_confidence: bool – if True, also return a list of confidence scores
         (maximum class probability) when the model supports ``predict_proba``.
         If the estimator lacks probability support, ``None`` is returned for the
@@ -100,14 +169,10 @@ def predict_with_artifact(artifact_path, raw_df, return_confidence=False):
     model = bundle['model']
     scaler = bundle['scaler']
     preprocessor = bundle.get('preprocessor')
-    if preprocessor is None:
-        raise KeyError('Artifact missing required preprocessor. It may have been created with an older version of the pipeline.')
 
     # Work on a copy of raw_df to avoid mutating caller's data
     raw_df = raw_df.copy()
     raw_df.columns = [c.strip() for c in raw_df.columns]
-    # Replace infinities with NaN (handles positive/negative infinity)
-    raw_df.replace([np.inf, -np.inf], np.nan, inplace=True)
 
     # Remove ground‑truth label column if present – training excluded it
     label_col = find_label_column(raw_df)
@@ -120,6 +185,87 @@ def predict_with_artifact(artifact_path, raw_df, return_confidence=False):
         missing = [f for f in expected_stripped if f not in raw_df.columns]
         if missing:
             raise KeyError(f'Input data missing required feature(s): {", ".join(missing[:5])}')
+
+    # -------------------------------------------------------------------------
+    # Backward-compatible adapter for legacy artifacts without ColumnTransformer
+    # -------------------------------------------------------------------------
+    if preprocessor is None:
+        # Validate that scaler and feature semantics can be strictly verified
+        if scaler is None:
+            raise KeyError('Artifact missing both preprocessor and scaler. It cannot be used for inference.')
+        if not expected_features:
+            raise KeyError('Legacy artifact missing feature schema. Feature semantics cannot be validated.')
+
+        expected_stripped = [str(f).strip() for f in expected_features]
+
+        # Verify scaler feature dimensionality
+        if hasattr(scaler, 'n_features_in_') and scaler.n_features_in_ != len(expected_stripped):
+            raise ValueError(
+                f'Scaler dimensionality mismatch: scaler expected {scaler.n_features_in_} features, '
+                f'but artifact specifies {len(expected_stripped)}.'
+            )
+
+        # Verify scaler feature names if recorded
+        if hasattr(scaler, 'feature_names_in_') and scaler.feature_names_in_ is not None:
+            scaler_names = [str(f).strip() for f in scaler.feature_names_in_]
+            if scaler_names != expected_stripped:
+                raise ValueError(
+                    f'Scaler feature names do not match expected artifact features: '
+                    f'expected {expected_stripped}, got {scaler_names}.'
+                )
+
+        # Verify model feature dimensionality
+        if hasattr(model, 'n_features_in_') and model.n_features_in_ != len(expected_stripped):
+            raise ValueError(
+                f'Model dimensionality mismatch: estimator expected {model.n_features_in_} features, '
+                f'but artifact specifies {len(expected_stripped)}.'
+            )
+
+        # Select exact features in exact expected order
+        X_selected = raw_df[expected_stripped].copy()
+
+        # Reject missing, NaN, or infinite values (never silently fabricate values)
+        for col in expected_stripped:
+            series = X_selected[col]
+            # Check for non-numeric types
+            try:
+                numeric_series = pd.to_numeric(series, errors='raise')
+            except (ValueError, TypeError):
+                raise ValueError(f"Input feature '{col}' contains non-numeric values.")
+
+            if numeric_series.isna().any():
+                raise ValueError(f"Input feature '{col}' contains missing or NaN values.")
+
+            if np.isinf(numeric_series).any():
+                raise ValueError(f"Input feature '{col}' contains infinite values.")
+
+            X_selected[col] = numeric_series
+
+        # Scale using the verified scaler
+        X_scaled = scaler.transform(X_selected)
+
+        # Validate that scaled matrix contains only finite values
+        if not np.isfinite(X_scaled).all():
+            raise ValueError('Non-finite values detected in X_scaled after scaling (legacy prediction).')
+
+        # Generate predictions
+        predictions = model.predict(X_scaled)
+
+        if return_confidence:
+            if hasattr(model, 'predict_proba'):
+                probs = model.predict_proba(X_scaled)
+                confidences = [float(np.max(p)) for p in probs]
+            else:
+                confidences = None
+            return predictions, confidences
+        else:
+            return predictions
+
+    # -------------------------------------------------------------------------
+    # Modern preprocessing path for artifacts with ColumnTransformer
+    # -------------------------------------------------------------------------
+    # Replace infinities with NaN (handled by modern imputer)
+    raw_df.replace([np.inf, -np.inf], np.nan, inplace=True)
 
     # Apply the same preprocessing used during training (without re‑fitting)
     X_processed = preprocessor.transform(raw_df)

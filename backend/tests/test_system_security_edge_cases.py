@@ -36,7 +36,33 @@ from alerts.models import SecurityAlert
 from audit.models import AuditLog
 
 
+@override_settings(ML_INFERENCE_ENABLED=True)
 class SystemSecurityAndEdgeCasesTests(TestCase):
+    @override_settings(ML_INFERENCE_ENABLED=False)
+    def test_prediction_guard_when_disabled(self):
+        """Ensure the prediction endpoint is blocked when inference is disabled."""
+        resp = self.api_client.post(
+            reverse('detection-predict'),
+            {
+                'dataset_id': self.valid_dataset.id,
+                'model_name': 'random_forest',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.json(), {"error": "ML inference is disabled."})
+        """Ensure the prediction endpoint is blocked when inference is disabled."""
+        # Use the valid dataset prepared in setUpTestData
+        resp = self.api_client.post(
+            reverse('detection-predict'),
+            {
+                'dataset_id': self.valid_dataset.id,
+                'model_name': 'random_forest',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.json(), {"error": "ML inference is disabled."})
 
     @classmethod
     def setUpClass(cls):

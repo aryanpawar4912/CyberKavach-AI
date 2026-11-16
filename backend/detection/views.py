@@ -61,8 +61,12 @@ def determine_alert_severity(prediction, confidence=None):
             return 'medium'
     return 'low'
 
+
 class DetectionPredictView(APIView):
     def post(self, request):
+        from django.conf import settings
+        if not getattr(settings, 'ML_INFERENCE_ENABLED', False):
+            return Response({'error': 'ML inference is disabled.'}, status=403)
         dataset_id = request.data.get('dataset_id')
         model_name = request.data.get('model_name', 'random_forest')
 

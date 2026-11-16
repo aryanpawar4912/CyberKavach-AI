@@ -20,7 +20,9 @@ const NAV_ITEMS = [
   { to: '/incidents', label: 'Incident Investigation', icon: Microscope },
   { to: '/reports', label: 'Reports', icon: FileText },
   { to: '/audit-logs', label: 'Audit Logs', icon: ScrollText },
-  { to: '/settings', label: 'Settings', icon: Settings },
+        { to: '/settings', label: 'Settings', icon: Settings },
+        { to: '/live-monitoring', label: 'Live Monitoring', icon: Network },
+
 ];
 
 export default function Sidebar() {

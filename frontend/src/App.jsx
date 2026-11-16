@@ -17,6 +17,8 @@ import IncidentInvestigation from './pages/IncidentInvestigation';
 import Reports from './pages/Reports';
 import AuditLogs from './pages/AuditLogs';
 import Settings from './pages/Settings';
+import LiveMonitoring from './pages/LiveMonitoring';
+
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
@@ -66,6 +68,7 @@ function AppRoutes() {
         <Route path="reports" element={<Reports />} />
         <Route path="audit-logs" element={<AuditLogs />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="live-monitoring" element={<LiveMonitoring />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

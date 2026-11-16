@@ -17,6 +17,7 @@ from machine_learning.models import TrainedModel
 from machine_learning.pipeline import train_threat_model
 
 
+@override_settings(ML_INFERENCE_ENABLED=True)
 class CyberKavachAPITests(TestCase):
     def setUp(self):
         self.client = Client()

@@ -46,6 +46,7 @@ def generate_synthetic_csv(rows=120):
     return pd.DataFrame(data).to_csv(index=False).encode()
 
 
+@override_settings(ML_INFERENCE_ENABLED=True)
 class MLApiIntegrationTests(TestCase):
 
     @classmethod
