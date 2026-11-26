@@ -1,13 +1,19 @@
 import os
+import uuid
+from datetime import timedelta
 import pandas as pd
 import numpy as np
 from rest_framework import viewsets, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
-from django.utils.dateparse import parse_date
-from .models import DetectionRecord
-from .serializers import DetectionRecordSerializer
+from rest_framework.permissions import IsAuthenticated
+from django.utils.dateparse import parse_date, parse_datetime
+from django.utils import timezone
+from django.db.models import Avg, Count
+from .models import DetectionRecord, LiveDetection, PredictedClass
+from .serializers import DetectionRecordSerializer, LiveDetectionSerializer
+from config.pagination import BoundedPageNumberPagination
 from datasets.models import Dataset
 from datasets.adapters import find_label_column
 from machine_learning.models import TrainedModel
@@ -325,3 +331,173 @@ class DetectionDetailView(APIView):
         except DetectionRecord.DoesNotExist:
             return Response({'error': 'Detection record not found.'}, status=status.HTTP_404_NOT_FOUND)
         return Response(DetectionRecordSerializer(record).data)
+
+
+class LiveDetectionListView(APIView):
+    """
+    GET /api/v1/detection/live/
+    Read-only paginated listing of Phase 5 LiveDetection records.
+    Supports filtering by predicted_class, flow_uuid, min_probability, start, end.
+    """
+    permission_classes = [IsAuthenticated]
+    pagination_class = BoundedPageNumberPagination
+
+    def get(self, request):
+        queryset = LiveDetection.objects.all().order_by('-detected_at')
+
+        # Filter by predicted_class
+        predicted_class = request.query_params.get('predicted_class')
+        if predicted_class:
+            valid_classes = set(choice[0] for choice in PredictedClass.choices)
+            if predicted_class not in valid_classes:
+                raise ValidationError({
+                    'predicted_class': f"Invalid predicted_class '{predicted_class}'. Must be one of: {sorted(list(valid_classes))}."
+                })
+            queryset = queryset.filter(predicted_class=predicted_class)
+
+        # Filter by flow_uuid
+        flow_uuid = request.query_params.get('flow_uuid')
+        if flow_uuid:
+            try:
+                parsed_uuid = uuid.UUID(flow_uuid)
+            except (ValueError, AttributeError, TypeError):
+                raise ValidationError({'flow_uuid': 'Invalid UUID format.'})
+            queryset = queryset.filter(flow_uuid=parsed_uuid)
+
+        # Filter by min_probability
+        min_probability = request.query_params.get('min_probability')
+        if min_probability is not None:
+            try:
+                prob_val = float(min_probability)
+            except (ValueError, TypeError):
+                raise ValidationError({'min_probability': 'min_probability must be a valid float between 0.0 and 1.0.'})
+            if not (0.0 <= prob_val <= 1.0):
+                raise ValidationError({'min_probability': 'min_probability must be between 0.0 and 1.0.'})
+            queryset = queryset.filter(predicted_class_probability__gte=prob_val)
+
+        # Filter by start & end datetime or date
+        start_param = request.query_params.get('start')
+        end_param = request.query_params.get('end')
+        parsed_start = None
+        parsed_end = None
+
+        if start_param:
+            parsed_start = parse_datetime(start_param)
+            if parsed_start is None:
+                d = parse_date(start_param)
+                if d is not None:
+                    parsed_start = timezone.make_aware(timezone.datetime.combine(d, timezone.datetime.min.time()))
+            if parsed_start is None:
+                raise ValidationError({'start': 'Invalid datetime format for start. Use ISO 8601 (e.g. YYYY-MM-DDTHH:MM:SSZ or YYYY-MM-DD).'})
+            if timezone.is_naive(parsed_start):
+                parsed_start = timezone.make_aware(parsed_start)
+
+        if end_param:
+            parsed_end = parse_datetime(end_param)
+            if parsed_end is None:
+                d = parse_date(end_param)
+                if d is not None:
+                    parsed_end = timezone.make_aware(timezone.datetime.combine(d, timezone.datetime.max.time()))
+            if parsed_end is None:
+                raise ValidationError({'end': 'Invalid datetime format for end. Use ISO 8601 (e.g. YYYY-MM-DDTHH:MM:SSZ or YYYY-MM-DD).'})
+            if timezone.is_naive(parsed_end):
+                parsed_end = timezone.make_aware(parsed_end)
+
+        if parsed_start and parsed_end and parsed_start > parsed_end:
+            raise ValidationError({'date': 'start must be on or before end.'})
+
+        if parsed_start:
+            queryset = queryset.filter(detected_at__gte=parsed_start)
+        if parsed_end:
+            queryset = queryset.filter(detected_at__lte=parsed_end)
+
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        if page is not None:
+            serializer = LiveDetectionSerializer(page, many=True)
+            return paginator.get_paginated_response(serializer.data)
+
+        serializer = LiveDetectionSerializer(queryset, many=True)
+        return Response(serializer.data)
+
+
+class LiveDetectionDetailView(APIView):
+    """
+    GET /api/v1/detection/live/<uuid>/
+    Read-only retrieval of a single LiveDetection by flow_uuid.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, flow_uuid):
+        try:
+            parsed_uuid = uuid.UUID(str(flow_uuid))
+        except (ValueError, AttributeError, TypeError):
+            return Response({'error': 'Invalid UUID format.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            instance = LiveDetection.objects.get(flow_uuid=parsed_uuid)
+        except LiveDetection.DoesNotExist:
+            return Response({'error': 'Live detection not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = LiveDetectionSerializer(instance)
+        return Response(serializer.data)
+
+
+class LiveDetectionStatsView(APIView):
+    """
+    GET /api/v1/detection/live/stats/
+    Aggregates statistics for LiveDetection records within a window_minutes timeframe.
+    """
+    permission_classes = [IsAuthenticated]
+
+    DEFAULT_WINDOW_MINUTES = 60
+    MAX_WINDOW_MINUTES = 10080  # 7 days
+
+    def get(self, request):
+        raw_window = request.query_params.get('window_minutes')
+        if raw_window is not None:
+            try:
+                window_minutes = int(raw_window)
+            except (ValueError, TypeError):
+                raise ValidationError({'window_minutes': 'window_minutes must be a positive integer.'})
+            if window_minutes <= 0:
+                raise ValidationError({'window_minutes': 'window_minutes must be greater than 0.'})
+            if window_minutes > self.MAX_WINDOW_MINUTES:
+                raise ValidationError({'window_minutes': f'window_minutes cannot exceed {self.MAX_WINDOW_MINUTES} (7 days).'})
+        else:
+            window_minutes = self.DEFAULT_WINDOW_MINUTES
+
+        now = timezone.now()
+        start_time = now - timedelta(minutes=window_minutes)
+
+        queryset = LiveDetection.objects.filter(detected_at__gte=start_time, detected_at__lte=now)
+
+        # Aggregations
+        aggregates = queryset.aggregate(
+            total_detections=Count('id'),
+            avg_probability=Avg('predicted_class_probability'),
+            avg_latency_ms=Avg('latency_ms'),
+        )
+
+        total_detections = aggregates['total_detections'] or 0
+        avg_prob = aggregates['avg_probability']
+        avg_probability = round(avg_prob, 4) if avg_prob is not None else 0.0
+        avg_lat = aggregates['avg_latency_ms']
+        avg_latency_ms = round(avg_lat, 2) if avg_lat is not None else 0.0
+
+        # Group by predicted_class
+        class_counts = queryset.values('predicted_class').annotate(count=Count('id'))
+        counts_dict = {choice[0]: 0 for choice in PredictedClass.choices}
+        for item in class_counts:
+            c = item['predicted_class']
+            counts_dict[c] = item['count']
+
+        return Response({
+            'window_minutes': window_minutes,
+            'total_detections': total_detections,
+            'class_distribution': counts_dict,
+            'average_probability': avg_probability,
+            'average_latency_ms': avg_latency_ms,
+            'generated_at': now.isoformat(),
+        })
+
