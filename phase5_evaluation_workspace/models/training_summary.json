@@ -1,0 +1,28 @@
+{
+  "status": "COMPLETED",
+  "model_artifact": "random_forest_v2_validated_bb006b727697.joblib",
+  "sha256": "bb006b727697cb9b980e33b75ee17b5b6a467be9d51c0c93b9e0d438728084a7",
+  "fit_duration_seconds": 32.16573643684387,
+  "total_elapsed_seconds": 44.45783972740173,
+  "train_groups": 1359747,
+  "validation_groups": 291374,
+  "validation_observations": 384392,
+  "train_class_distribution": {
+    "BENIGN": 1201587,
+    "BruteForce": 6189,
+    "DDoS": 88848,
+    "PortScan": 63123
+  },
+  "validation_predicted_class_distribution": {
+    "BENIGN": 255986,
+    "BruteForce": 2739,
+    "DDoS": 19033,
+    "PortScan": 13616
+  },
+  "validation_observation_weighted_accuracy": 0.9959208308185394,
+  "validation_observation_weighted_balanced_accuracy": 0.9967996081759449,
+  "validation_observation_weighted_macro_f1": 0.9351601396980568,
+  "validation_group_weighted_accuracy": 0.9946494882865321,
+  "validation_group_weighted_balanced_accuracy": 0.9952921475702066,
+  "validation_group_weighted_macro_f1": 0.9093754117494933
+}

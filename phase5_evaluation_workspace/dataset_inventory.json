@@ -1,0 +1,62 @@
+{
+  "total_physical_lines": 2830751,
+  "total_data_records": 2830743,
+  "files": [
+    {
+      "filename": "Monday-WorkingHours.pcap_ISCX.csv",
+      "size_bytes": 177457837,
+      "sha256": "ca0f69b187694e13704d99071b2b7c9852d87f5ae12dc7ab2a6b70963976dcf8",
+      "physical_lines": 529919,
+      "data_records": 529918
+    },
+    {
+      "filename": "Tuesday-WorkingHours.pcap_ISCX.csv",
+      "size_bytes": 135524905,
+      "sha256": "39df6666ce0b05cf8a278d4c4d65a8cdc684c2b91bb7c065a3ac097983cb958d",
+      "physical_lines": 445910,
+      "data_records": 445909
+    },
+    {
+      "filename": "Wednesday-workingHours.pcap_ISCX.csv",
+      "size_bytes": 225859099,
+      "sha256": "685218a4adf01df0f77251443ad7a2739b1aef13b59fb4c87d2920f8b25c3fc6",
+      "physical_lines": 692704,
+      "data_records": 692703
+    },
+    {
+      "filename": "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv",
+      "size_bytes": 52193630,
+      "sha256": "106633b35a7a142b89dd53067096bf9d352b34710a644111a897d80d0d50c8a3",
+      "physical_lines": 170367,
+      "data_records": 170366
+    },
+    {
+      "filename": "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv",
+      "size_bytes": 83391039,
+      "sha256": "2435e4210db7ec8b2745e1ff4072795876fe7f8befe607fbbb5f5610aea536e8",
+      "physical_lines": 288603,
+      "data_records": 288602
+    },
+    {
+      "filename": "Friday-WorkingHours-Morning.pcap_ISCX.csv",
+      "size_bytes": 58507759,
+      "sha256": "270597d42bb985c59e0a09fd9dcd6c2e87c8ddd5fbf2f4418d14621e7f52203c",
+      "physical_lines": 191034,
+      "data_records": 191033
+    },
+    {
+      "filename": "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv",
+      "size_bytes": 77349605,
+      "sha256": "646fd1282cf584bd330caf4dab51c689799b223425cf643edde172a1a655793d",
+      "physical_lines": 225746,
+      "data_records": 225745
+    },
+    {
+      "filename": "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+      "size_bytes": 77192636,
+      "sha256": "54ef135805327eb21d1c9288c139887fa828ea9995b9d50b241e3bfb597cc3a3",
+      "physical_lines": 286468,
+      "data_records": 286467
+    }
+  ]
+}

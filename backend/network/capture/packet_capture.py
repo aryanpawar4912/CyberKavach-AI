@@ -62,11 +62,21 @@ class PacketCaptureEngine:
     def __init__(
         self,
         flow_table=None,
+        inference_queue=None,
+        shadow_worker=None,
     ):
         from .flow_table import FlowTable
-        self.flow_table = flow_table if flow_table is not None else FlowTable()
+        self.inference_queue = inference_queue
+        self.shadow_worker = shadow_worker
+        if flow_table is not None:
+            self.flow_table = flow_table
+            if inference_queue is not None and getattr(self.flow_table, 'inference_queue', None) is None:
+                self.flow_table.inference_queue = inference_queue
+        else:
+            self.flow_table = FlowTable(inference_queue=inference_queue)
         self._sniffer: Optional[Any] = None
         self._is_running = False
+        self._capture_stop_confirmed = True
         self._lock = threading.Lock()
 
         # Engine statistics
@@ -233,12 +243,19 @@ class PacketCaptureEngine:
         Enforces zero-payload stripping before passing to the FlowTable.
         """
         try:
-            # 1. Zero-payload enforcement: strip any raw payload layer immediately
+            # 1. Zero-payload enforcement: extract payload length BEFORE stripping Raw
+            payload_len = 0
+            if packet.haslayer('IP') or packet.haslayer('IPv6'):
+                from .flow_table import FlowTable
+                payload_len = FlowTable._calculate_packet_payload_len(packet)
+
             if packet.haslayer('Raw'):
                 try:
                     del packet['Raw']
                 except Exception:
                     pass
+
+            packet._payload_len = payload_len
 
             # 2. Update packet and byte counts
             self.packets_captured += 1
@@ -313,6 +330,14 @@ class PacketCaptureEngine:
                     raise PacketCaptureError(f"Failed to start sniffer on '{resolved_iface}': {err_msg}") from exc
 
                 self._is_running = True
+                self._capture_stop_confirmed = False
+                # Start FlowTable housekeeping thread
+                self.flow_table.start_housekeeping()
+                if self.shadow_worker is not None and hasattr(self.shadow_worker, 'start_if_enabled'):
+                    try:
+                        self.shadow_worker.start_if_enabled()
+                    except Exception as sw_exc:
+                        logger.warning("Could not start shadow worker on engine start: %s", sw_exc)
                 logger.info(
                     "PacketCaptureEngine started on interface '%s' with filter '%s'.",
                     resolved_iface, bpf_filter
@@ -336,24 +361,212 @@ class PacketCaptureEngine:
                 self._sniffer = None
                 raise PacketCaptureError(f"Unexpected error starting capture: {e}") from e
 
-    def stop(self):
+    def stop(self, shutdown_timeout: float = 5.0):
         """
         Stop the asynchronous packet capture sniffer.
-        Thread-safe; no-op if capture is not running.
+        Thread‑safe; no‑op only when both capture and housekeeping are
+        confirmed stopped.
+
+        Parameters
+        ----------
+        shutdown_timeout : float
+            Maximum seconds to wait for the Scapy capture thread and FlowTable
+            housekeeping thread to terminate (default 5.0).
         """
+        # Determine what work remains under lock, then release lock.
         with self._lock:
-            if not self._is_running or self._sniffer is None:
+            capture_needs_stop = (
+                self._sniffer is not None and not self._capture_stop_confirmed
+            )
+            # Determine housekeeping state safely
+            hk_needs_stop = True
+            if self.flow_table is not None:
+                try:
+                    hk_needs_stop = bool(getattr(self.flow_table, "housekeeping_running", True))
+                except Exception:
+                    hk_needs_stop = True
+            else:
+                hk_needs_stop = False
+
+            if not capture_needs_stop and not hk_needs_stop:
                 return
 
+            sniffer = self._sniffer if capture_needs_stop else None
+
+        sniffer_exc = None
+        hk_exc = None
+
+        # 1. Request capture stop without blocking join (only if needed)
+        if sniffer is not None:
             try:
-                self._sniffer.stop()
+                sniffer.stop(join=False)
             except Exception as e:
-                logger.warning("Error stopping AsyncSniffer: %s", e)
-            finally:
+                logger.warning("Error requesting AsyncSniffer stop: %s", e)
+                sniffer_exc = e
+
+            # 2. Join underlying capture thread with timeout (never holding engine lock)
+            try:
+                sniffer.join(timeout=shutdown_timeout)
+            except Exception as e:
+                logger.warning("Error or timeout joining AsyncSniffer capture thread: %s", e)
+                if sniffer_exc is None:
+                    sniffer_exc = e
+
+        # 3. Stop FlowTable housekeeping passing the same timeout.
+        #    Always attempt when capture was just stopped (they're part of the same
+        #    lifecycle), or when housekeeping was detected as still running.
+        hk_stop_confirmed = (self.flow_table is None)
+        if self.flow_table is not None:
+            try:
+                hk_result = self.flow_table.stop_housekeeping(timeout=shutdown_timeout)
+                if hk_result is True:
+                    hk_stop_confirmed = True
+                else:
+                    logger.warning(
+                        "FlowTable.stop_housekeeping did not confirm termination (result=%r).",
+                        hk_result,
+                    )
+                    hk_stop_confirmed = False
+            except Exception as e:
+                logger.error("Error stopping FlowTable housekeeping: %s", e)
+                hk_exc = e
+                hk_stop_confirmed = False
+
+        # 4. Stop optional shadow worker
+        if self.shadow_worker is not None and getattr(self.shadow_worker, "is_running", False):
+            try:
+                self.shadow_worker.stop(timeout=shutdown_timeout)
+            except Exception as sw_exc:
+                logger.warning("Error stopping shadow worker: %s", sw_exc)
+
+        # 5. Inspect capture thread state and update engine state under lock
+        with self._lock:
+            if sniffer is not None:
+                capture_alive = False
+                try:
+                    thread = getattr(sniffer, "thread", None)
+                    if thread is not None:
+                        capture_alive = bool(thread.is_alive())
+                    else:
+                        running_attr = getattr(sniffer, "running", None)
+                        if running_attr is not None:
+                            capture_alive = bool(running_attr)
+                        else:
+                            # Neither thread nor running attribute available:
+                            # treat as potentially running (fail-safe).
+                            capture_alive = True
+                except Exception:
+                    # Inspection exception: treat as potentially running.
+                    capture_alive = True
+
+                if not capture_alive:
+                    self._sniffer = None
+                    self._capture_stop_confirmed = True
+                else:
+                    # Capture thread is still alive or state uncertain: retain sniffer
+                    self._capture_stop_confirmed = False
+            else:
+                capture_alive = not self._capture_stop_confirmed
+
+            # Check housekeeping state for final outcome, combining stop confirmation
+            # with the lifecycle property so inconsistent or unknown state is fail-safe.
+            hk_alive = False
+            if self.flow_table is not None:
+                try:
+                    hk_prop_running = bool(getattr(self.flow_table, "housekeeping_running", True))
+                except Exception:
+                    hk_prop_running = True
+                hk_alive = hk_prop_running or (not hk_stop_confirmed)
+
+            # Engine is fully stopped only when both producers are confirmed down
+            if not capture_alive and not hk_alive:
                 self._is_running = False
-                self._sniffer = None
-                self.stop_time = time.time()
+            else:
+                self._is_running = True
+
+            self.stop_time = time.time()
+            if (
+                not capture_alive
+                and not hk_alive
+                and sniffer_exc is None
+                and hk_exc is None
+            ):
                 logger.info("PacketCaptureEngine stopped.")
+            else:
+                logger.warning(
+                    "PacketCaptureEngine stop incomplete "
+                    "(capture_alive=%s, hk_alive=%s, sniffer_err=%s, hk_err=%s).",
+                    capture_alive, hk_alive, bool(sniffer_exc), bool(hk_exc),
+                )
+
+        # Propagate first exception (sniffer first, then housekeeping)
+        if sniffer_exc is not None:
+            raise sniffer_exc
+        if hk_exc is not None:
+            raise hk_exc
+
+    @property
+    def capture_running(self) -> bool:
+        """Return whether the packet capture thread is currently running.
+
+        Returns True if the underlying capture thread is alive, or if its state cannot
+        be positively determined (fail-safe for shutdown decisions).
+        Returns False only when capture is positively confirmed terminated or was never started.
+        """
+        sniffer = self._sniffer
+        if sniffer is None:
+            return not self._capture_stop_confirmed
+
+        try:
+            thread = getattr(sniffer, "thread", None)
+            if thread is not None:
+                return bool(thread.is_alive())
+            running_attr = getattr(sniffer, "running", None)
+            if running_attr is not None:
+                return bool(running_attr)
+            return True
+        except Exception as exc:
+            logger.error("Could not determine PacketCaptureEngine capture state: %s", exc)
+            return True
+
+    @property
+    def capture_stop_confirmed(self) -> bool:
+        """Return whether capture termination has been positively confirmed.
+
+        Returns True only if capture never started, or if the underlying capture thread
+        is positively confirmed terminated.
+        Returns False when alive or unknown.
+        """
+        sniffer = self._sniffer
+        if sniffer is None:
+            return bool(self._capture_stop_confirmed)
+
+        try:
+            thread = getattr(sniffer, "thread", None)
+            if thread is not None:
+                return not bool(thread.is_alive())
+            running_attr = getattr(sniffer, "running", None)
+            if running_attr is not None:
+                return not bool(running_attr)
+            return False
+        except Exception:
+            return False
+
+    @property
+    def housekeeping_running(self) -> bool:
+        """Return whether FlowTable housekeeping is currently running.
+
+        Delegates to FlowTable.housekeeping_running. Unknown state is treated as running.
+        """
+        ft = self.flow_table
+        if ft is None:
+            return False
+        try:
+            return bool(getattr(ft, "housekeeping_running", True))
+        except Exception as exc:
+            logger.error("Could not determine housekeeping state from FlowTable: %s", exc)
+            return True
+
 
     def get_status(self) -> Dict[str, Any]:
         """Return operational status and metrics of the capture engine."""
@@ -368,7 +581,7 @@ class PacketCaptureEngine:
             else:
                 uptime = 0.0
 
-            return {
+            status = {
                 'is_running': is_running,
                 'interface': self.interface_used,
                 'bpf_filter': self.bpf_filter_used,
@@ -380,6 +593,40 @@ class PacketCaptureEngine:
                 'start_time': start_t,
                 'stop_time': stop_t,
             }
+            if hasattr(self.flow_table, 'total_snapshots_dispatched'):
+                status['snapshots_dispatched'] = self.flow_table.total_snapshots_dispatched
+                status['snapshots_dropped'] = self.flow_table.total_snapshots_dropped
+                status['snapshots_failed'] = self.flow_table.total_snapshots_failed
+            if self.inference_queue is not None and hasattr(self.inference_queue, 'get_metrics'):
+                q_metrics = self.inference_queue.get_metrics()
+                status['queue_depth'] = q_metrics.current_depth
+                status['queue_max_depth'] = q_metrics.max_depth
+            if self.shadow_worker is not None and hasattr(self.shadow_worker, 'as_dict'):
+                status['shadow_worker'] = self.shadow_worker.as_dict()
+            return status
+
+    def attach_shadow_worker(self, worker=None) -> Any:
+        """Attach a ShadowInferenceWorker to this engine, using the engine's inference_queue."""
+        if worker is not None:
+            self.shadow_worker = worker
+        else:
+            from ...machine_learning.shadow_worker import ShadowInferenceWorker
+            self.shadow_worker = ShadowInferenceWorker(queue=self.inference_queue)
+        return self.shadow_worker
+
+    def start_shadow_worker(self, force: bool = False) -> bool:
+        """Start the attached shadow worker if enabled by settings or forced."""
+        if self.shadow_worker is None:
+            self.attach_shadow_worker()
+        if force:
+            self.shadow_worker.start()
+            return True
+        return self.shadow_worker.start_if_enabled()
+
+    def stop_shadow_worker(self, timeout: float = 5.0) -> None:
+        """Stop the shadow worker if running."""
+        if self.shadow_worker is not None and self.shadow_worker.is_running:
+            self.shadow_worker.stop(timeout=timeout)
 
     def reap_flows(self, current_time: Optional[float] = None):
         """Reap expired flows from the underlying flow table."""

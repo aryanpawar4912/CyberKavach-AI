@@ -1,0 +1,5 @@
+category,actual_support,correctly_detected,missed_or_false_alarms,classified_as_benign,misclassified_as_other_attack,recall,precision
+BruteForce,2398,2389,9,9,0,0.996247,0.629678
+DDoS,19220,19214,6,6,0,0.999688,0.999688
+PortScan,23854,23851,3,3,0,0.999874,0.996033
+BENIGN,347158,345652,1506,N/A,N/A,0.995662,0.999948

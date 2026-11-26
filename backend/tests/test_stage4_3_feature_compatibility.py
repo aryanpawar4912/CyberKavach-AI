@@ -35,9 +35,9 @@ import pandas as pd
 from django.test import SimpleTestCase
 from scapy.all import IP, IPv6, TCP, UDP, ICMP, Raw, fragment
 
-from network.capture.flow_table import FlowRecord, FlowTable
-from network.capture.feature_extractor import FeatureExtractor, BENCHMARK_8_FEATURES
-from network.capture.packet_capture import (
+from backend.network.capture.flow_table import FlowRecord, FlowTable
+from backend.network.capture.feature_extractor import FeatureExtractor, BENCHMARK_8_FEATURES
+from backend.network.capture.packet_capture import (
     PacketCaptureEngine,
     PacketCaptureError,
     CapturePermissionError,
@@ -54,6 +54,7 @@ def _make_flow(
     first_seen=100.0, last_seen=100.0,
     timestamps=None, fwd_packets=1, bwd_packets=0,
     fwd_bytes=60, bwd_bytes=0,
+    fwd_payload_bytes=0, bwd_payload_bytes=0,
     init_win=65535, syn_flags=1, fin_flags=0, rst_flags=0,
     is_terminated=False
 ):
@@ -75,6 +76,8 @@ def _make_flow(
         bwd_packets=bwd_packets,
         fwd_bytes=fwd_bytes,
         bwd_bytes=bwd_bytes,
+        fwd_payload_bytes=fwd_payload_bytes,
+        bwd_payload_bytes=bwd_payload_bytes,
         init_win_bytes_fwd=init_win,
         has_init_win_fwd=True,
         syn_flags=syn_flags,
@@ -121,6 +124,19 @@ class DestinationPortTests(SimpleTestCase):
         flow = ft.add_packet(pkt)
         feats = FeatureExtractor.extract_flow_features(flow)
         self.assertEqual(feats['Destination Port'], 0)
+
+    def test_destination_port_preservation_low_and_high_port(self):
+        """Destination Port must be accurately preserved for both low (e.g. 22) and high (e.g. 65534) ports."""
+        ft = FlowTable()
+        pkt_low = IP(src='10.0.0.1', dst='10.0.0.2') / TCP(sport=50000, dport=22, flags='S')
+        pkt_low.time = 1.0
+        flow_low = ft.add_packet(pkt_low)
+        self.assertEqual(FeatureExtractor.extract_flow_features(flow_low)['Destination Port'], 22)
+
+        pkt_high = IP(src='10.0.0.1', dst='10.0.0.2') / TCP(sport=50000, dport=65534, flags='S')
+        pkt_high.time = 1.0
+        flow_high = ft.add_packet(pkt_high)
+        self.assertEqual(FeatureExtractor.extract_flow_features(flow_high)['Destination Port'], 65534)
 
     def test_mid_stream_capture_direction_locked_to_first_packet(self):
         """Mid-stream: first observed packet sets the initiator.
@@ -175,6 +191,14 @@ class FlowDurationTests(SimpleTestCase):
                           fwd_packets=2, bwd_packets=1)
         feats = FeatureExtractor.extract_flow_features(flow)
         self.assertAlmostEqual(feats['Flow Duration'], 1_000_000.0, places=0)
+
+    def test_duration_1_25_seconds_in_microseconds(self):
+        """1.25 second flow must be 1,250,000 µs."""
+        flow = _make_flow(first_seen=0.0, last_seen=1.25,
+                          timestamps=[0.0, 0.5, 1.25],
+                          fwd_packets=2, bwd_packets=1)
+        feats = FeatureExtractor.extract_flow_features(flow)
+        self.assertAlmostEqual(feats['Flow Duration'], 1_250_000.0, places=0)
 
     def test_duration_never_negative(self):
         """Flow Duration must always be >= 0.0."""
@@ -275,52 +299,117 @@ class PacketCountTests(SimpleTestCase):
 class TotalLengthFwdPacketsTests(SimpleTestCase):
     """Feature 5 – Total Length of Fwd Packets.
 
-    CICFlowMeter: sum of IP total length (header + payload) for forward packets.
-    Uses ip.len field (or len(ip_layer) for synthetic/unlabeled packets).
+    CICFlowMeter / CICIDS2017 semantics: sum of forward packet transport payload bytes.
+    Excludes IP and transport layer headers. Pure control packets (SYN, ACK, FIN, RST)
+    without payload produce 0.0.
     """
 
-    def test_ip_length_includes_header(self):
-        """IP length must include IP header (20 bytes) + TCP header (20 bytes) + data."""
+    def test_tcp_syn_no_payload_is_zero(self):
+        """TCP SYN without payload must produce 0.0 forward payload length."""
         ft = FlowTable()
-        # IP/TCP without payload: 20+20 = 40 bytes
         pkt = IP(src='1.1.1.1', dst='2.2.2.2') / TCP(sport=100, dport=80, flags='S')
         pkt.time = 1.0
         flow = ft.add_packet(pkt)
         feats = FeatureExtractor.extract_flow_features(flow)
-        # Exact IP length should be 40 bytes for plain IP/TCP
-        self.assertEqual(feats['Total Length of Fwd Packets'], len(pkt[IP]),
-                         msg="Total Length of Fwd Packets must equal IP packet size")
+        self.assertEqual(feats['Total Length of Fwd Packets'], 0.0,
+                         msg="Pure SYN packet without payload must have Total Length of Fwd Packets == 0.0")
+
+    def test_tcp_ack_no_payload_is_zero(self):
+        """TCP ACK without payload must produce 0.0 forward payload length."""
+        ft = FlowTable()
+        pkt = IP(src='1.1.1.1', dst='2.2.2.2') / TCP(sport=100, dport=80, flags='A')
+        pkt.time = 1.0
+        flow = ft.add_packet(pkt)
+        feats = FeatureExtractor.extract_flow_features(flow)
+        self.assertEqual(feats['Total Length of Fwd Packets'], 0.0)
+
+    def test_tcp_data_packet_payload_length(self):
+        """TCP packet with payload must record exactly the transport payload bytes."""
+        ft = FlowTable()
+        payload = b'GET /index.html HTTP/1.1\r\nHost: example.com\r\n\r\n'
+        pkt = IP(src='1.1.1.1', dst='2.2.2.2') / TCP(sport=100, dport=80, flags='PA') / Raw(payload)
+        pkt.time = 1.0
+        flow = ft.add_packet(pkt)
+        feats = FeatureExtractor.extract_flow_features(flow)
+        self.assertEqual(feats['Total Length of Fwd Packets'], float(len(payload)))
+
+    def test_tcp_packet_with_options_excludes_options_from_payload(self):
+        """TCP options must be excluded from payload length."""
+        ft = FlowTable()
+        payload = b'DATA_PAYLOAD_1234'
+        pkt = IP(src='1.1.1.1', dst='2.2.2.2') / TCP(
+            sport=100, dport=80, flags='PA',
+            options=[('MSS', 1460), ('NOP', None), ('NOP', None), ('SAckOK', '')]
+        ) / Raw(payload)
+        pkt.time = 1.0
+        flow = ft.add_packet(pkt)
+        feats = FeatureExtractor.extract_flow_features(flow)
+        self.assertEqual(feats['Total Length of Fwd Packets'], float(len(payload)))
+
+    def test_udp_datagram_with_payload(self):
+        """UDP datagram with payload must record exactly UDP payload bytes."""
+        ft = FlowTable()
+        udp_data = b'DNS_QUERY_PAYLOAD'
+        pkt = IP(src='1.1.1.1', dst='2.2.2.2') / UDP(sport=5000, dport=53) / Raw(udp_data)
+        pkt.time = 1.0
+        flow = ft.add_packet(pkt)
+        feats = FeatureExtractor.extract_flow_features(flow)
+        self.assertEqual(feats['Total Length of Fwd Packets'], float(len(udp_data)))
+
+    def test_udp_datagram_without_payload(self):
+        """UDP datagram without payload must record 0.0 payload bytes."""
+        ft = FlowTable()
+        pkt = IP(src='1.1.1.1', dst='2.2.2.2') / UDP(sport=5000, dport=53)
+        pkt.time = 1.0
+        flow = ft.add_packet(pkt)
+        feats = FeatureExtractor.extract_flow_features(flow)
+        self.assertEqual(feats['Total Length of Fwd Packets'], 0.0)
+
+    def test_different_ip_and_transport_header_lengths(self):
+        """Variable IP and TCP header lengths must not bleed into payload length."""
+        from scapy.all import IPOption_NOP
+        ft = FlowTable()
+        payload = b'TEST_PAYLOAD'
+        # IP with options (IHL > 5) and TCP with options (dataofs > 5)
+        pkt = IP(src='1.1.1.1', dst='2.2.2.2', options=[IPOption_NOP()]) / TCP(
+            sport=100, dport=80, flags='PA', options=[('NOP', None), ('NOP', None), ('NOP', None), ('NOP', None)]
+        ) / Raw(payload)
+        pkt.time = 1.0
+        flow = ft.add_packet(pkt)
+        feats = FeatureExtractor.extract_flow_features(flow)
+        self.assertEqual(feats['Total Length of Fwd Packets'], float(len(payload)))
 
     def test_forward_bytes_accumulates_across_multiple_packets(self):
-        """Forward bytes must accumulate with each additional forward packet."""
+        """Forward payload bytes must accumulate with each additional forward packet."""
         ft = FlowTable()
-        byte_total = 0
+        payload_chunk = b'0123456789ABCDEF'  # 16 bytes
         for i in range(4):
-            pkt = IP(src='5.5.5.5', dst='6.6.6.6') / TCP(sport=2000, dport=80)
+            pkt = IP(src='5.5.5.5', dst='6.6.6.6') / TCP(sport=2000, dport=80, flags='PA') / Raw(payload_chunk)
             pkt.time = float(i)
             ft.add_packet(pkt)
-            byte_total += len(pkt[IP])
 
         flow = ft.get_flow('5.5.5.5', 2000, '6.6.6.6', 80, 6)
         feats = FeatureExtractor.extract_flow_features(flow)
-        self.assertEqual(feats['Total Length of Fwd Packets'], float(byte_total))
+        self.assertEqual(feats['Total Length of Fwd Packets'], 64.0)
 
     def test_backward_bytes_not_included_in_fwd_total(self):
-        """Backward bytes must NOT be included in Total Length of Fwd Packets."""
+        """Backward payload bytes must NOT be included in Total Length of Fwd Packets."""
         ft = FlowTable()
-        pkt_fwd = IP(src='7.7.7.7', dst='8.8.8.8') / TCP(sport=3000, dport=80, flags='S')
+        fwd_payload = b'REQUEST_DATA'  # 12 bytes
+        bwd_payload = b'RESPONSE_DATA_LONGER'  # 20 bytes
+
+        pkt_fwd = IP(src='7.7.7.7', dst='8.8.8.8') / TCP(sport=3000, dport=80, flags='PA') / Raw(fwd_payload)
         pkt_fwd.time = 1.0
         ft.add_packet(pkt_fwd)
 
-        pkt_bwd = IP(src='8.8.8.8', dst='7.7.7.7') / TCP(sport=80, dport=3000, flags='SA')
+        pkt_bwd = IP(src='8.8.8.8', dst='7.7.7.7') / TCP(sport=80, dport=3000, flags='PA') / Raw(bwd_payload)
         pkt_bwd.time = 1.1
         ft.add_packet(pkt_bwd)
 
         flow = ft.get_flow('7.7.7.7', 3000, '8.8.8.8', 80, 6)
         feats = FeatureExtractor.extract_flow_features(flow)
-        expected = float(len(pkt_fwd[IP]))
-        self.assertEqual(feats['Total Length of Fwd Packets'], expected,
-                         msg="Only forward packet bytes should be counted")
+        self.assertEqual(feats['Total Length of Fwd Packets'], float(len(fwd_payload)),
+                         msg="Only forward packet payload bytes should be counted")
 
     def test_total_length_fwd_always_nonnegative(self):
         """Total Length of Fwd Packets must always be >= 0."""
@@ -406,8 +495,9 @@ class FlowIATMeanTests(SimpleTestCase):
 class InitWinBytesFwdTests(SimpleTestCase):
     """Feature 7 – Init Win Bytes Fwd.
 
-    CICFlowMeter: raw 16-bit TCP window field from the FIRST FORWARD packet only.
-    No window scaling is applied. 0 for non-TCP flows.
+    CICFlowMeter / CICIDS2017 semantics: raw 16-bit TCP window field from the
+    FIRST FORWARD packet only [0..65535]. No window scaling is applied.
+    For non-TCP flows (UDP, ICMP), the universal sentinel value is -1.
     """
 
     def test_tcp_initial_window_from_syn(self):
@@ -449,17 +539,33 @@ class InitWinBytesFwdTests(SimpleTestCase):
         self.assertEqual(feats['Init Win Bytes Fwd'], 65535,
                          msg="Raw window field (65535), not scaled value (8388480)")
 
-    def test_udp_init_win_is_zero(self):
-        """UDP flows have no TCP window; Init Win Bytes Fwd must be 0."""
-        flow = _make_flow(protocol=17, protocol_name='UDP', init_win=0, syn_flags=0)
+    def test_udp_init_win_is_minus_one(self):
+        """UDP flows have no TCP window; Init Win Bytes Fwd must be -1."""
+        flow = _make_flow(protocol=17, protocol_name='UDP', init_win=-1, syn_flags=0)
         feats = FeatureExtractor.extract_flow_features(flow)
-        self.assertEqual(feats['Init Win Bytes Fwd'], 0)
+        self.assertEqual(feats['Init Win Bytes Fwd'], -1)
 
-    def test_icmp_init_win_is_zero(self):
-        """ICMP flows have no TCP window; Init Win Bytes Fwd must be 0."""
-        flow = _make_flow(protocol=1, protocol_name='ICMP', init_win=0, syn_flags=0)
+        # Also verify live FlowTable packet addition
+        ft = FlowTable()
+        pkt = IP(src='10.1.1.1', dst='10.2.2.2') / UDP(sport=5000, dport=53)
+        pkt.time = 1.0
+        flow_live = ft.add_packet(pkt)
+        feats_live = FeatureExtractor.extract_flow_features(flow_live)
+        self.assertEqual(feats_live['Init Win Bytes Fwd'], -1)
+
+    def test_icmp_init_win_is_minus_one(self):
+        """ICMP flows have no TCP window; Init Win Bytes Fwd must be -1."""
+        flow = _make_flow(protocol=1, protocol_name='ICMP', init_win=-1, syn_flags=0)
         feats = FeatureExtractor.extract_flow_features(flow)
-        self.assertEqual(feats['Init Win Bytes Fwd'], 0)
+        self.assertEqual(feats['Init Win Bytes Fwd'], -1)
+
+        # Also verify live FlowTable packet addition
+        ft = FlowTable()
+        pkt = IP(src='10.1.1.1', dst='10.2.2.2') / ICMP()
+        pkt.time = 1.0
+        flow_live = ft.add_packet(pkt)
+        feats_live = FeatureExtractor.extract_flow_features(flow_live)
+        self.assertEqual(feats_live['Init Win Bytes Fwd'], -1)
 
     def test_zero_window_tcp_is_preserved(self):
         """TCP window=0 (zero-window probe) must be recorded as 0."""
@@ -722,6 +828,22 @@ class PayloadPrivacyTests(SimpleTestCase):
         self.assertEqual(raw_still_present_at_add, [False],
                          msg="Raw payload must be deleted BEFORE add_packet is called")
 
+    def test_payload_layer_removal_preserves_payload_length_metadata(self):
+        """PacketCaptureEngine callback strips Raw layer but preserves payload length for feature extraction."""
+        ft = FlowTable()
+        engine = PacketCaptureEngine(flow_table=ft)
+
+        payload_marker = b'CONFIDENTIAL_DATA_1234567890'  # 28 bytes
+        pkt = self._make_pkt_with_payload(payload_marker)
+        pkt.time = 1.0
+        engine._packet_callback(pkt)
+
+        flow = ft.get_flow('192.168.100.1', 55000, '10.0.0.1', 80, 6)
+        self.assertIsNotNone(flow)
+        self.assertEqual(flow.fwd_payload_bytes, len(payload_marker))
+        feats = FeatureExtractor.extract_flow_features(flow)
+        self.assertEqual(feats['Total Length of Fwd Packets'], float(len(payload_marker)))
+
     def test_payload_marker_not_in_any_flow_field(self):
         """Payload content must not appear in any FlowRecord field or string representation."""
         ft = FlowTable()
@@ -884,6 +1006,49 @@ class ModelInputSchemaTests(SimpleTestCase):
         float_features = ['Flow Duration', 'Total Length of Fwd Packets', 'Flow IAT Mean']
         for f in float_features:
             self.assertEqual(df[f].dtype, np.float64, msg=f'{f} must be float64')
+
+    def test_validated_v2_model_artifact_compatibility(self):
+        """Authoritative Random Forest v2 validated model must load and accept feature vectors."""
+        import hashlib
+        import joblib
+        import os
+        from django.conf import settings
+
+        v2_path = os.path.join(
+            settings.BASE_DIR, '..', 'phase5_evaluation_workspace', 'models',
+            'random_forest_v2_validated_bb006b727697.joblib'
+        )
+        self.assertTrue(os.path.exists(v2_path), f"Validated v2 model not found at {v2_path}")
+
+        # Verify exact SHA-256
+        with open(v2_path, 'rb') as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        self.assertEqual(digest, 'bb006b727697cb9b980e33b75ee17b5b6a467be9d51c0c93b9e0d438728084a7')
+
+        # Load bundle and verify structure
+        bundle = joblib.load(v2_path)
+        self.assertIsInstance(bundle, dict)
+        self.assertEqual(bundle['features'], BENCHMARK_8_FEATURES)
+        self.assertEqual(bundle['scaler'].n_features_in_, 8)
+        self.assertEqual(bundle['model'].n_features_in_, 8)
+        self.assertEqual(bundle['classes'], ['BENIGN', 'BruteForce', 'DDoS', 'PortScan'])
+
+        # End-to-end vector pipeline check
+        flow = _make_flow(
+            dst_port=443, first_seen=10.0, last_seen=11.25,
+            timestamps=[10.0, 10.5, 11.25], fwd_packets=2, bwd_packets=1,
+            fwd_payload_bytes=100, bwd_payload_bytes=50,
+            init_win=65535, syn_flags=1
+        )
+        df = FeatureExtractor.to_dataframe([flow])
+        self.assertEqual(list(df.columns), BENCHMARK_8_FEATURES)
+        X_scaled = bundle['scaler'].transform(df)
+        self.assertTrue(np.isfinite(X_scaled).all())
+        preds = bundle['model'].predict(X_scaled)
+        probs = bundle['model'].predict_proba(X_scaled)
+        self.assertEqual(len(preds), 1)
+        self.assertEqual(probs.shape, (1, 4))
+        self.assertTrue(np.isfinite(probs).all())
 
 
 # ---------------------------------------------------------------------------

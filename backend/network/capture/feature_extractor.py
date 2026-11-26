@@ -66,42 +66,25 @@ class FeatureExtractor:
         # 4. Total Backward Packets
         total_bwd_pkts = int(flow.bwd_packets)
 
-        # 5. Total Length of Fwd Packets (bytes)
-        total_len_fwd_pkts = float(max(0, flow.fwd_bytes))
+        # 5. Total Length of Fwd Packets (transport payload bytes)
+        total_len_fwd_pkts = float(max(0, getattr(flow, 'fwd_payload_bytes', getattr(flow, 'fwd_bytes', 0))))
 
-                # 6. Flow IAT Mean
-        # CICFlowMeter definition: mean inter‑arrival time across the entire flow (both directions).
-        # Use sorted timestamps to handle out‑of‑order arrivals.
-        if n_packets > 1:
-            sorted_ts = sorted(flow.packet_timestamps)
-            diffs = [sorted_ts[i] - sorted_ts[i-1] for i in range(1, len(sorted_ts))]
-            # Guard against negative diffs (should not happen after sorting)
-            diffs = [d for d in diffs if d >= 0]
-            if diffs:
-                iat_mean_us = float(sum(diffs) / len(diffs) * 1_000_000.0)
-            else:
-                iat_mean_us = 0.0
-        else:
-            iat_mean_us = 0.0
-
-        # CICFlowMeter definition: mean of all consecutive inter-arrival times across the
-        # combined packet sequence, in microseconds.
-        # Mathematically equivalent to: (t_last - t_first) / (N - 1)   [telescoping sum]
+        # 6. Flow IAT Mean
+        # CICFlowMeter definition: mean inter‑arrival time across the entire flow (both directions) in microseconds.
+        # Mathematically equivalent to: (t_last - t_first) / (N - 1) * 1_000_000.0 [telescoping sum]
         # This holds for in-order and out-of-order arrivals as long as first/last timestamps
         # are the true minimum/maximum observed packet times.
-        # The FlowTable guards last_seen via max() so retrograde Scapy timestamps cannot
-        # cause last_seen < first_seen. The result is clamped to 0.0 defensively.
         if n_packets > 1 and flow.last_seen > flow.first_seen:
             iat_mean_us = float(max(0.0, (flow.last_seen - flow.first_seen) / (n_packets - 1) * 1_000_000.0))
         else:
             iat_mean_us = 0.0
 
         # 7. Init Win Bytes Fwd
-        # Initial TCP window size from first forward packet (0 for UDP/ICMP)
+        # Initial TCP window size from first forward packet (-1 for UDP/ICMP / non-TCP)
         if flow.protocol == 6:
             init_win_bytes_fwd = int(flow.init_win_bytes_fwd)
         else:
-            init_win_bytes_fwd = 0
+            init_win_bytes_fwd = -1
 
         # 8. SYN Flag Count
         # Count of packets with TCP SYN flag set (0 for UDP/ICMP)
@@ -140,6 +123,8 @@ class FeatureExtractor:
             'last_seen': flow.last_seen,
             'total_packets': flow.total_packets,
             'total_bytes': flow.total_bytes,
+            'fwd_payload_bytes': getattr(flow, 'fwd_payload_bytes', 0),
+            'bwd_payload_bytes': getattr(flow, 'bwd_payload_bytes', 0),
             'is_terminated': flow.is_terminated,
             'features': features,
         }

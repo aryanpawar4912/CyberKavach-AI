@@ -10,9 +10,9 @@ import pandas as pd
 from django.test import SimpleTestCase
 from scapy.all import IP, IPv6, TCP, UDP, ICMP, Raw
 
-from network.capture.flow_table import FlowRecord, FlowTable
-from network.capture.feature_extractor import FeatureExtractor, BENCHMARK_8_FEATURES
-from network.capture.packet_capture import (
+from backend.network.capture.flow_table import FlowRecord, FlowTable
+from backend.network.capture.feature_extractor import FeatureExtractor, BENCHMARK_8_FEATURES
+from backend.network.capture.packet_capture import (
     PacketCaptureEngine,
     PacketCaptureError,
     CapturePermissionError,
@@ -208,6 +208,8 @@ class FeatureExtractorTests(SimpleTestCase):
             bwd_packets=1,
             fwd_bytes=1500,
             bwd_bytes=500,
+            fwd_payload_bytes=1500,
+            bwd_payload_bytes=500,
             init_win_bytes_fwd=65535,
             syn_flags=1,
         )
@@ -247,6 +249,8 @@ class FeatureExtractorTests(SimpleTestCase):
             bwd_packets=0,
             fwd_bytes=64,
             bwd_bytes=0,
+            fwd_payload_bytes=64,
+            bwd_payload_bytes=0,
             init_win_bytes_fwd=0,
             syn_flags=0,
         )
@@ -258,7 +262,7 @@ class FeatureExtractorTests(SimpleTestCase):
         self.assertEqual(feats['Total Backward Packets'], 0)
         self.assertEqual(feats['Total Length of Fwd Packets'], 64.0)
         self.assertEqual(feats['Flow IAT Mean'], 0.0)
-        self.assertEqual(feats['Init Win Bytes Fwd'], 0)
+        self.assertEqual(feats['Init Win Bytes Fwd'], -1)
         self.assertEqual(feats['SYN Flag Count'], 0)
 
     def test_to_dataframe_schema_and_types(self):
@@ -382,7 +386,7 @@ class PacketCaptureEngineTests(SimpleTestCase):
         self.assertFalse(status['is_running'])
         self.assertEqual(status['packets_captured'], 0)
 
-    @patch('network.capture.packet_capture.AsyncSniffer')
+    @patch('backend.network.capture.packet_capture.AsyncSniffer')
     def test_mock_capture_lifecycle(self, mock_sniffer_cls):
         """Verify clean start and stop lifecycle with mocked AsyncSniffer."""
         mock_sniffer_instance = MagicMock()
@@ -400,7 +404,7 @@ class PacketCaptureEngineTests(SimpleTestCase):
 
     def test_permission_error_handling(self):
         """When Npcap raises permission error, engine raises CapturePermissionError."""
-        with patch('network.capture.packet_capture.AsyncSniffer') as mock_sniffer_cls:
+        with patch('backend.network.capture.packet_capture.AsyncSniffer') as mock_sniffer_cls:
             mock_sniffer_instance = MagicMock()
             # Simulate Npcap Admin-only mode exception
             mock_sniffer_instance.exception = OSError(
