@@ -2,44 +2,94 @@ import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  LayoutDashboard, Network, ShieldAlert, Database, History,
-  BarChart2, Bell, Search, FileText, ScrollText, Settings,
-  ChevronLeft, ChevronRight, Shield, Microscope
+  LayoutDashboard,
+  Activity,
+  Network,
+  ShieldAlert,
+  Bell,
+  Microscope,
+  Database,
+  History,
+  BarChart2,
+  Cpu,
+  FileText,
+  ScrollText,
+  Settings,
+  ChevronLeft,
+  ChevronRight,
+  Shield,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
-const NAV_ITEMS = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, exact: true },
-  { to: '/network', label: 'Network Monitor', icon: Network },
-  { to: '/threat-detection', label: 'Threat Detection', icon: ShieldAlert },
-  { to: '/datasets', label: 'Datasets', icon: Database },
-  { to: '/detection-history', label: 'Detection History', icon: History },
-  { to: '/ml-analytics', label: 'ML Analytics', icon: BarChart2 },
-  { to: '/explainability', label: 'Explainability & SHAP', icon: Microscope },
-  { to: '/alerts', label: 'Security Alerts', icon: Bell },
-  { to: '/incidents', label: 'Incident Investigation', icon: Microscope },
-  { to: '/reports', label: 'Reports', icon: FileText },
-  { to: '/audit-logs', label: 'Audit Logs', icon: ScrollText },
-        { to: '/settings', label: 'Settings', icon: Settings },
-        { to: '/live-monitoring', label: 'Live Monitoring', icon: Network },
-
+const NAV_GROUPS = [
+  {
+    title: 'COMMAND CENTER',
+    items: [
+      { to: '/', label: 'Overview', icon: LayoutDashboard, exact: true },
+      { to: '/live-monitoring', label: 'Live Monitoring', icon: Activity },
+    ],
+  },
+  {
+    title: 'THREAT INTELLIGENCE',
+    items: [
+      { to: '/network', label: 'Network Monitor', icon: Network },
+      { to: '/threat-detection', label: 'Threat Detection', icon: ShieldAlert },
+      { to: '/alerts', label: 'Security Alerts', icon: Bell },
+      { to: '/incidents', label: 'Incident Investigation', icon: Microscope },
+    ],
+  },
+  {
+    title: 'ANALYTICS',
+    items: [
+      { to: '/datasets', label: 'Datasets', icon: Database },
+      { to: '/detection-history', label: 'Detection History', icon: History },
+      { to: '/ml-analytics', label: 'ML Analytics', icon: BarChart2 },
+      { to: '/explainability', label: 'Explainability & SHAP', icon: Cpu },
+    ],
+  },
+  {
+    title: 'SYSTEM',
+    items: [
+      { to: '/reports', label: 'Reports', icon: FileText },
+      { to: '/audit-logs', label: 'Audit Logs', icon: ScrollText },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
 
+const STATUS_DOT_CLASSES = {
+  checking: 'bg-text-muted',
+  operational: 'bg-status-safe status-dot-live',
+  degraded: 'bg-status-warning',
+  offline: 'bg-status-critical',
+};
+
+const STATUS_LABELS = {
+  checking: 'SYNCING TELEMETRY',
+  operational: 'TELEMETRY ACTIVE',
+  degraded: 'LINK DEGRADED',
+  offline: 'LINK OFFLINE',
+};
+
 export default function Sidebar() {
-  const { sidebarCollapsed, setSidebarCollapsed } = useApp();
+  const { sidebarCollapsed, setSidebarCollapsed, systemStatus } = useApp();
   const location = useLocation();
+
+  const statusDotClass = STATUS_DOT_CLASSES[systemStatus] || STATUS_DOT_CLASSES.checking;
+  const statusLabel = STATUS_LABELS[systemStatus] || STATUS_LABELS.checking;
 
   return (
     <motion.aside
       animate={{ width: sidebarCollapsed ? 60 : 232 }}
       transition={{ duration: 0.2, ease: 'easeInOut' }}
-      className="app-sidebar relative flex flex-col bg-bg-secondary border-r border-border overflow-hidden flex-shrink-0"
+      className="app-sidebar soc-sidebar relative flex flex-col bg-bg-secondary border-r border-border overflow-hidden flex-shrink-0"
       style={{ height: '100%' }}
+      aria-label="Primary navigation"
     >
-      {/* Logo */}
-      <div className="flex items-center gap-2.5 px-3 py-3 border-b border-border flex-shrink-0">
-        <div className="flex-shrink-0 w-7 h-7 flex items-center justify-center">
-          <Shield size={20} className="text-accent-emerald" strokeWidth={1.5} />
+      {/* Brand area */}
+      <div className="flex items-center gap-2.5 px-3 h-topbar border-b border-border flex-shrink-0">
+        <div className="flex-shrink-0 w-8 h-8 rounded-md bg-accent-emerald-dim/60 border border-border-accent flex items-center justify-center shadow-glow-sm">
+          <Shield size={16} className="text-accent-emerald" strokeWidth={1.75} />
         </div>
         <AnimatePresence>
           {!sidebarCollapsed && (
@@ -50,70 +100,107 @@ export default function Sidebar() {
               transition={{ duration: 0.15 }}
               className="sidebar-brand-copy min-w-0"
             >
-              <div className="text-sm font-semibold text-accent-emerald leading-tight tracking-tight">
-                CyberKavach
+              <div className="text-sm font-semibold text-text-primary leading-tight tracking-tight truncate">
+                CyberKavach <span className="text-accent-emerald">AI</span>
               </div>
-              <div className="text-2xs text-text-muted leading-tight">AI Security Platform</div>
+              <div className="font-mono text-[9px] tracking-[0.14em] text-text-muted uppercase leading-tight mt-0.5 truncate">
+                SECURITY OPERATIONS
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden py-2">
-        {NAV_ITEMS.map(({ to, label, icon: Icon, exact }) => {
-          const isActive = exact
-            ? location.pathname === to
-            : location.pathname.startsWith(to);
+      {/* Navigation groups */}
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 space-y-4">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.title} className="space-y-0.5">
+            {!sidebarCollapsed ? (
+              <div className="soc-nav-group-label px-3.5 pb-1">
+                {group.title}
+              </div>
+            ) : (
+              <div className="mx-3 my-1.5 border-t border-border-subtle" aria-hidden="true" />
+            )}
 
-          return (
-            <NavLink
-              key={to}
-              to={to}
-              title={sidebarCollapsed ? label : undefined}
-              className={`
-                group flex items-center gap-3 px-3 py-2 mx-1 my-0.5 rounded text-xs font-medium
-                transition-all duration-100 cursor-pointer no-underline
-                ${isActive
-                  ? 'text-accent-emerald bg-accent-glow border-l-2 border-accent-emerald pl-2.5'
-                  : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated border-l-2 border-transparent'
-                }
-              `}
-            >
-              <Icon
-                size={15}
-                strokeWidth={isActive ? 2 : 1.5}
-                className={`flex-shrink-0 ${isActive ? 'text-accent-emerald' : 'text-text-secondary group-hover:text-text-primary'}`}
-              />
-              <AnimatePresence>
-                {!sidebarCollapsed && (
-                  <motion.span
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.1 }}
-                    className="sidebar-nav-label truncate"
-                  >
-                    {label}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </NavLink>
-          );
-        })}
+            {group.items.map(({ to, label, icon: Icon, exact }) => {
+              const isActive = exact
+                ? location.pathname === to
+                : location.pathname.startsWith(to);
+
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  title={sidebarCollapsed ? label : undefined}
+                  aria-label={label}
+                  className={`
+                    soc-nav-item group flex items-center gap-3 px-3 py-2 mx-1.5 rounded-r text-xs font-medium
+                    cursor-pointer no-underline
+                    ${isActive
+                      ? 'soc-nav-item-active text-accent-emerald'
+                      : 'text-text-secondary hover:text-text-primary'
+                    }
+                  `}
+                >
+                  <Icon
+                    size={15}
+                    strokeWidth={isActive ? 2 : 1.6}
+                    className={`flex-shrink-0 transition-colors ${
+                      isActive
+                        ? 'text-accent-emerald'
+                        : 'text-text-muted group-hover:text-text-primary'
+                    }`}
+                  />
+                  <AnimatePresence>
+                    {!sidebarCollapsed && (
+                      <motion.span
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.1 }}
+                        className="sidebar-nav-label truncate"
+                      >
+                        {label}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </NavLink>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
-      {/* Collapse toggle */}
-      <div className="border-t border-border p-2 flex-shrink-0">
-        <button
-          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-          className="w-full flex items-center justify-center p-1.5 rounded text-text-muted hover:text-text-secondary hover:bg-bg-elevated transition-colors"
-          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      {/* Bottom status area & collapse toggle */}
+      <div className="border-t border-border bg-bg-secondary/80 p-2 flex-shrink-0 space-y-1.5">
+        <div
+          className={`flex items-center ${
+            sidebarCollapsed ? 'justify-center py-1' : 'justify-between px-2 py-1.5 rounded bg-bg-primary/70 border border-border-subtle'
+          }`}
+          title={statusLabel}
         >
-          {sidebarCollapsed
-            ? <ChevronRight size={14} />
-            : <ChevronLeft size={14} />
-          }
+          <div className="flex items-center gap-2 min-w-0">
+            <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${statusDotClass}`} />
+            {!sidebarCollapsed && (
+              <span className="soc-status-text font-mono text-[10px] tracking-wider text-text-secondary truncate">
+                {statusLabel}
+              </span>
+            )}
+          </div>
+          {!sidebarCollapsed && (
+            <span className="soc-status-text font-mono text-[9px] text-text-muted">SOC</span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+          className="w-full flex items-center justify-center gap-1.5 p-1.5 rounded text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {sidebarCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
         </button>
       </div>
     </motion.aside>

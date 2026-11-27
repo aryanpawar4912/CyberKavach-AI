@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,6 +6,45 @@
 
 :root {
   color-scheme: light;
+
+  /* Tailwind RGB color tokens (Light theme default for Login/Signup) */
+  --ck-bg-primary: 243 240 231;
+  --ck-bg-secondary: 233 228 215;
+  --ck-bg-card: 251 249 242;
+  --ck-bg-elevated: 227 222 206;
+
+  --ck-accent-emerald: 67 91 70;
+  --ck-accent-cyan: 101 121 107;
+  --ck-accent-emerald-dim: 117 135 109;
+  --ck-accent-cyan-dim: 137 149 135;
+  --ck-accent-glow: rgba(67, 91, 70, 0.11);
+
+  --ck-text-primary: 41 45 39;
+  --ck-text-secondary: 89 96 85;
+  --ck-text-muted: 119 120 108;
+  --ck-text-inverse: 251 249 242;
+
+  --ck-status-critical: 152 78 67;
+  --ck-status-critical-dim: 241 226 220;
+  --ck-status-warning: 154 113 61;
+  --ck-status-warning-dim: 240 233 217;
+  --ck-status-safe: 74 105 77;
+  --ck-status-safe-dim: 228 235 221;
+  --ck-status-unknown: 119 120 108;
+  --ck-status-info: 101 121 107;
+
+  --ck-border-primary: 211 206 191;
+  --ck-border-subtle: 227 222 206;
+  --ck-border-accent: rgba(67, 91, 70, 0.3);
+
+  --ck-shadow-glow: 0 4px 16px rgba(67, 91, 70, 0.12);
+  --ck-shadow-glow-sm: 0 2px 8px rgba(67, 91, 70, 0.1);
+  --ck-shadow-glow-lg: 0 8px 24px rgba(67, 91, 70, 0.14);
+  --ck-shadow-glow-critical: 0 2px 10px rgba(152, 78, 67, 0.12);
+  --ck-shadow-glow-warning: 0 2px 10px rgba(154, 113, 61, 0.12);
+  --ck-shadow-card: 0 2px 8px rgba(48, 46, 37, 0.04);
+  --ck-shadow-panel: 0 8px 24px rgba(48, 46, 37, 0.1);
+
   --bg-primary: #f3f0e7;
   --bg-secondary: #e9e4d7;
   --bg-card: #fbf9f2;

@@ -5,11 +5,11 @@ import Topbar from './Topbar';
 
 export default function AppLayout() {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-bg-primary">
+    <div className="soc-shell flex h-screen w-screen overflow-hidden bg-bg-primary text-text-primary">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar />
-        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-bg-primary">
+        <main className="soc-main-surface flex-1 overflow-y-auto overflow-x-hidden bg-bg-primary text-text-primary">
           <Outlet />
         </main>
       </div>

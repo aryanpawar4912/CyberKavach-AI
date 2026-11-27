@@ -1,0 +1,266 @@
+/* ==========================================================================
+   CyberKavach AI — Phase 7.1 Tactical SOC Design System
+   Scoped strictly to .soc-shell so Login/Signup preserve the light theme.
+   ========================================================================== */
+
+.soc-shell {
+  color-scheme: dark;
+
+  /* Tailwind RGB tokens */
+  --ck-bg-primary: 7 13 11;
+  --ck-bg-secondary: 10 16 13;
+  --ck-bg-card: 14 21 18;
+  --ck-bg-elevated: 20 30 25;
+
+  --ck-accent-emerald: 25 230 160;
+  --ck-accent-cyan: 53 199 184;
+  --ck-accent-emerald-dim: 16 59 44;
+  --ck-accent-cyan-dim: 18 59 56;
+  --ck-accent-glow: rgba(25, 230, 160, 0.11);
+
+  --ck-text-primary: 231 240 234;
+  --ck-text-secondary: 164 184 172;
+  --ck-text-muted: 113 130 121;
+  --ck-text-inverse: 7 13 11;
+
+  --ck-status-critical: 255 93 104;
+  --ck-status-critical-dim: 45 20 24;
+  --ck-status-warning: 245 185 66;
+  --ck-status-warning-dim: 44 34 17;
+  --ck-status-safe: 25 230 160;
+  --ck-status-safe-dim: 13 43 33;
+  --ck-status-unknown: 113 130 121;
+  --ck-status-info: 66 185 209;
+
+  --ck-border-primary: 30 46 40;
+  --ck-border-subtle: 23 37 31;
+  --ck-border-accent: rgba(25, 230, 160, 0.3);
+
+  /* Dark-theme shadows */
+  --ck-shadow-glow: 0 0 18px rgba(25, 230, 160, 0.14);
+  --ck-shadow-glow-sm: 0 0 10px rgba(25, 230, 160, 0.12);
+  --ck-shadow-glow-lg: 0 0 28px rgba(25, 230, 160, 0.16);
+  --ck-shadow-glow-critical: 0 0 14px rgba(255, 93, 104, 0.18);
+  --ck-shadow-glow-warning: 0 0 14px rgba(245, 185, 66, 0.15);
+  --ck-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.38);
+  --ck-shadow-panel: 0 12px 32px rgba(0, 0, 0, 0.58);
+
+  /* Scoped legacy & component CSS variables */
+  --bg-primary: #070d0b;
+  --bg-secondary: #0a100d;
+  --bg-card: #0e1512;
+  --bg-elevated: #141e19;
+  --accent-emerald: #19e6a0;
+  --accent-cyan: #35c7b8;
+  --text-primary: #e7f0ea;
+  --text-secondary: #a4b8ac;
+  --text-muted: #718279;
+  --border: #1e2e28;
+  --status-critical: #ff5d68;
+  --status-warning: #f5b942;
+  --status-safe: #19e6a0;
+
+  /* Tactical SOC Typography */
+  --font-display: 'Inter', 'Segoe UI', sans-serif;
+  --font-body: 'Inter', 'Segoe UI', sans-serif;
+  --font-data: 'JetBrains Mono', Consolas, monospace;
+
+  --scrollbar-thumb: #22352e;
+  --scrollbar-track: #070d0b;
+
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+
+/* Text hierarchy & selection */
+.soc-shell h1,
+.soc-shell h2,
+.soc-shell h3,
+.soc-shell h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+
+.soc-shell ::selection {
+  background: rgba(25, 230, 160, 0.22);
+  color: var(--text-primary);
+}
+
+/* Focus-visible states */
+.soc-shell :focus-visible {
+  outline: 1.5px solid var(--accent-emerald);
+  outline-offset: 2px;
+}
+
+/* Subtle tactical grid backdrop for main workspace */
+.soc-shell .soc-main-surface {
+  background-color: var(--bg-primary);
+  background-image:
+    radial-gradient(ellipse 70% 40% at 50% 0%, rgba(25, 230, 160, 0.035), transparent 70%),
+    linear-gradient(to right, rgba(30, 46, 40, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 46, 40, 0.22) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+  background-position: 0 0, -1px -1px, -1px -1px;
+}
+
+/* Surface & card styling */
+.soc-shell .ck-card {
+  background-color: var(--bg-card);
+  border-color: var(--border);
+  box-shadow: var(--ck-shadow-card), inset 0 1px 0 rgba(231, 240, 234, 0.025);
+}
+
+.soc-shell .ck-panel {
+  background-color: var(--bg-secondary);
+  border-color: var(--border);
+}
+
+.soc-shell .ck-btn:hover:not(:disabled) {
+  border-color: rgba(25, 230, 160, 0.55);
+  color: var(--accent-emerald);
+  background: rgba(25, 230, 160, 0.08);
+}
+
+.soc-shell .ck-btn-primary {
+  color: #070d0b;
+}
+
+.soc-shell .ck-btn-primary:hover:not(:disabled) {
+  border-color: #2df0ae;
+  background: #2df0ae;
+  color: #070d0b;
+}
+
+.soc-shell .ck-input:focus {
+  border-color: var(--accent-emerald);
+  box-shadow: 0 0 0 3px rgba(25, 230, 160, 0.12);
+}
+
+.soc-shell .ck-table tbody tr:hover {
+  background: rgba(25, 230, 160, 0.045);
+}
+
+.soc-shell .network-canvas {
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 50%, rgba(25, 230, 160, 0.055), transparent 72%),
+    var(--bg-primary);
+}
+
+.soc-shell .recharts-default-tooltip {
+  background: var(--bg-card) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--ck-shadow-panel);
+  color: var(--text-primary) !important;
+  font-family: var(--font-body) !important;
+}
+
+/* Sidebar states */
+.soc-shell .soc-sidebar {
+  background: linear-gradient(180deg, #0a100d 0%, #080d0b 100%);
+  border-right: 1px solid var(--border);
+}
+
+.soc-shell .soc-nav-group-label {
+  font-family: var(--font-data);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.soc-shell .soc-nav-item {
+  position: relative;
+  border-left: 2px solid transparent;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.soc-shell .soc-nav-item:hover {
+  background-color: rgba(20, 30, 25, 0.78);
+  color: var(--text-primary);
+}
+
+.soc-shell .soc-nav-item-active {
+  background: linear-gradient(90deg, rgba(25, 230, 160, 0.12) 0%, rgba(25, 230, 160, 0.02) 100%);
+  border-left-color: var(--accent-emerald);
+  color: var(--accent-emerald);
+}
+
+/* Topbar styles */
+.soc-shell .soc-topbar {
+  background: rgba(10, 16, 13, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+
+.soc-shell .soc-env-badge {
+  font-family: var(--font-data);
+  letter-spacing: 0.08em;
+}
+
+.soc-shell .soc-dropdown {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--ck-shadow-panel);
+}
+
+/* Scrollbar styling inside SOC shell */
+.soc-shell ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.soc-shell ::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+.soc-shell ::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border: 1.5px solid var(--scrollbar-track);
+  border-radius: 999px;
+}
+
+.soc-shell ::-webkit-scrollbar-thumb:hover {
+  background: #2f4b40;
+}
+
+/* Subtle status pulse animation */
+.soc-shell .status-dot-live {
+  box-shadow: 0 0 6px rgba(25, 230, 160, 0.65);
+  animation: socStatusPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes socStatusPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.88);
+  }
+}
+
+/* Responsive adjustments */
+@media (max-width: 720px) {
+  .soc-shell .app-sidebar {
+    width: 60px !important;
+  }
+
+  .soc-shell .soc-nav-group-label,
+  .soc-shell .soc-status-text {
+    display: none;
+  }
+}
+
+/* Reduced-motion support */
+@media (prefers-reduced-motion: reduce) {
+  .soc-shell *,
+  .soc-shell *::before,
+  .soc-shell *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
