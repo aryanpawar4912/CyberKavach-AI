@@ -9,9 +9,16 @@ export const modelService = {
 };
 
 export const alertService = {
-  async list(params = {}) { return (await api.get('/alerts/', { params })).data; },
-  async get(id) { return (await api.get(`/alerts/${id}/`)).data; },
+  async list(params = {}, config = {}) { return (await api.get('/alerts/', { ...config, params })).data; },
+  async get(id, config = {}) { return (await api.get(`/alerts/${id}/`, config)).data; },
   async update(id, data) { return (await api.patch(`/alerts/${id}/`, data)).data; },
+  async statistics(params = {}, config = {}) { return (await api.get('/alerts/statistics/', { ...config, params })).data; },
+  async assign(id, data) { return (await api.post(`/alerts/${id}/assign/`, data)).data; },
+  async triage(id, data) { return (await api.post(`/alerts/${id}/triage/`, data)).data; },
+  async addNotes(id, data) { return (await api.post(`/alerts/${id}/notes/`, data)).data; },
+  async history(id, config = {}) { return (await api.get(`/alerts/${id}/history/`, config)).data; },
+  async analysts(config = {}) { return (await api.get('/alerts/analysts/', config)).data; },
+  async fromDetection(data) { return (await api.post('/alerts/from-detection/', data)).data; },
 };
 
 export const incidentService = {

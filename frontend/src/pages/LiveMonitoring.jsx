@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ShieldAlert, RefreshCw, Clock, Filter, AlertTriangle,
   Zap, Copy, Check, ChevronLeft, ChevronRight, Activity,
-  Database, Crosshair, BarChart3
+  Database, Crosshair, BarChart3, ArrowUpRight, X
 } from 'lucide-react';
 import {
   ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend,
   AreaChart, Area, XAxis, YAxis, CartesianGrid
 } from 'recharts';
 import { detectionService } from '../services/detectionService';
+import { alertService } from '../services/otherServices';
+import { useApp } from '../context/AppContext';
 import { LoadingState, EmptyState } from '../components/common/States';
 
 const TIME_WINDOWS = [
@@ -57,6 +60,11 @@ export default function LiveMonitoring() {
   const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [escalatingUuid, setEscalatingUuid] = useState(null);
+  const [escalatedAlert, setEscalatedAlert] = useState(null);
+
+  const navigate = useNavigate();
+  const { addNotification } = useApp();
 
   // Refs for request lifecycle & unmount protection
   const abortControllerRef = useRef(null);
@@ -69,6 +77,44 @@ export default function LiveMonitoring() {
       navigator.clipboard.writeText(text);
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
+    }
+  };
+
+  // Escalate live detection flow to Security Alert
+  const handleEscalateFlow = async (flow) => {
+    if (!flow?.flow_uuid || escalatingUuid) return;
+    setEscalatingUuid(flow.flow_uuid);
+    try {
+      const res = await alertService.fromDetection({
+        flow_uuid: flow.flow_uuid,
+        comment: `Escalated from Live Detection dashboard: ${flow.predicted_class} flow.`,
+      });
+
+      const alertData = res.alert || res;
+      const isDuplicate = !!res.message && res.message.includes('already exists');
+
+      if (isMountedRef.current) {
+        setEscalatedAlert({
+          ...alertData,
+          isDuplicate,
+          flowUuid: flow.flow_uuid,
+          message: res.message || `Successfully created Alert #${alertData.id}`,
+        });
+      }
+
+      addNotification({
+        message: isDuplicate
+          ? `Flow already escalated: Alert #${alertData.id}`
+          : `Alert #${alertData.id} created for ${flow.predicted_class} flow`,
+        time: 'Just now',
+      });
+    } catch (err) {
+      const msg = err.response?.data?.error || err.response?.data?.detail || 'Failed to escalate flow to security alert.';
+      alert(`Escalation Error: ${msg}`);
+    } finally {
+      if (isMountedRef.current) {
+        setEscalatingUuid(null);
+      }
     }
   };
 
@@ -553,6 +599,7 @@ export default function LiveMonitoring() {
                       <th className="py-2.5 px-3">Detection Time</th>
                       <th className="py-2.5 px-3">Inference Latency</th>
                       <th className="py-2.5 px-3">Model Hash</th>
+                      <th className="py-2.5 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -632,6 +679,23 @@ export default function LiveMonitoring() {
                             )}
                           </div>
                         </td>
+
+                        {/* Actions: Escalate to Security Alert */}
+                        <td className="py-2 px-3 text-right">
+                          <button
+                            onClick={() => handleEscalateFlow(row)}
+                            disabled={escalatingUuid === row.flow_uuid}
+                            className="ck-btn py-1 px-2 text-2xs flex items-center gap-1 ml-auto font-medium disabled:opacity-40 hover:border-accent-emerald hover:text-accent-emerald transition-colors"
+                            title="Escalate flow to Security Alert"
+                          >
+                            {escalatingUuid === row.flow_uuid ? (
+                              <RefreshCw size={10} className="animate-spin text-accent-emerald" />
+                            ) : (
+                              <ShieldAlert size={11} className="text-status-warning" />
+                            )}
+                            <span>{escalatingUuid === row.flow_uuid ? 'Escalating…' : 'Escalate'}</span>
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -666,6 +730,68 @@ export default function LiveMonitoring() {
             )}
           </div>
         </>
+      )}
+
+      {/* ── Escalation Result Modal ─────────────────────────────────────── */}
+      {escalatedAlert && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="ck-card border-border bg-bg-card max-w-md w-full p-4 rounded shadow-xl space-y-3 animate-scale-up">
+            <div className="flex items-center justify-between pb-2 border-b border-border">
+              <h4 className="text-sm font-semibold text-text-primary flex items-center gap-2">
+                <ShieldAlert size={16} className="text-accent-emerald" />
+                <span>{escalatedAlert.isDuplicate ? 'Alert Already Exists' : 'Alert Escalated Successfully'}</span>
+              </h4>
+              <button
+                onClick={() => setEscalatedAlert(null)}
+                className="text-text-muted hover:text-text-primary p-1"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <p className="text-xs text-text-secondary">
+              {escalatedAlert.message}
+            </p>
+
+            <div className="ck-card p-3 bg-bg-secondary rounded border border-border text-xs space-y-1.5 font-mono">
+              <div className="flex justify-between">
+                <span className="text-text-muted">Alert ID:</span>
+                <span className="font-bold text-accent-emerald">#{escalatedAlert.id}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-text-muted">Prediction:</span>
+                <span className="font-semibold text-text-primary">{escalatedAlert.prediction}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-text-muted">Severity:</span>
+                <span className="uppercase text-status-warning font-semibold">{escalatedAlert.severity}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-text-muted">Status:</span>
+                <span className="uppercase text-text-secondary">{escalatedAlert.status}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button
+                onClick={() => setEscalatedAlert(null)}
+                className="ck-btn py-1 px-3 text-xs"
+              >
+                Close
+              </button>
+              <button
+                onClick={() => {
+                  setEscalatedAlert(null);
+                  navigate('/alerts');
+                }}
+                className="ck-btn-primary py-1 px-3 text-xs flex items-center gap-1.5"
+              >
+                <span>View Alert in Queue</span>
+                <ArrowUpRight size={12} />
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
