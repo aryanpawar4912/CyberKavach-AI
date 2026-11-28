@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { Activity, AlertTriangle, Database, RefreshCw, Shield, Cpu } from 'lucide-react';
 import { ActivityChart, ThreatBarChart, ThreatDonut } from '../components/charts/Charts';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/States';
 import { dashboardService } from '../services/dashboardService';
 import { datasetService } from '../services/datasetService';
+
+const CyberEarthGlobe = lazy(() => import('../components/globe/CyberEarthGlobe'));
 
 const cardClass = 'ck-card p-4';
 
@@ -186,6 +188,19 @@ export default function Overview() {
                   <div className="mt-2 font-mono text-xl font-semibold">{formatCount(value)}</div>
                 </article>
               ))}
+            </section>
+
+            {/* Cyber Earth — Global Threat Surface */}
+            <section className="w-full">
+              <Suspense
+                fallback={
+                  <div className="w-full h-80 rounded-lg border border-border bg-bg-card flex items-center justify-center">
+                    <LoadingState message="Loading Cyber Earth module…" />
+                  </div>
+                }
+              >
+                <CyberEarthGlobe />
+              </Suspense>
             </section>
 
             <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">

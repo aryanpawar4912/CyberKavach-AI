@@ -242,6 +242,44 @@
   }
 }
 
+.soc-shell .ck-badge-critical {
+  border-color: rgba(255, 93, 104, 0.35);
+  background-color: rgba(255, 93, 104, 0.12);
+  color: var(--status-critical);
+}
+
+.soc-shell .ck-badge-warning {
+  border-color: rgba(245, 185, 66, 0.35);
+  background-color: rgba(245, 185, 66, 0.12);
+  color: var(--status-warning);
+}
+
+.soc-shell .ck-badge-safe {
+  border-color: rgba(25, 230, 160, 0.35);
+  background-color: rgba(25, 230, 160, 0.12);
+  color: var(--status-safe);
+}
+
+.soc-shell .ck-badge-unknown {
+  border-color: var(--border);
+  background-color: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+
+/* Form inputs and select controls inside SOC shell */
+.soc-shell select.ck-input,
+.soc-shell input.ck-input,
+.soc-shell textarea.ck-input {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+
+.soc-shell select.ck-input option {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+
 /* Responsive adjustments */
 @media (max-width: 720px) {
   .soc-shell .app-sidebar {
