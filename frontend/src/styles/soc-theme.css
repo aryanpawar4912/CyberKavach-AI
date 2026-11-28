@@ -87,10 +87,37 @@
   color: var(--text-primary);
 }
 
-/* Focus-visible states */
+/* Focus-visible states matching WCAG 2.2 SC 2.4.13 and SC 1.4.11 */
 .soc-shell :focus-visible {
-  outline: 1.5px solid var(--accent-emerald);
+  outline: 2px solid var(--accent-emerald);
   outline-offset: 2px;
+}
+
+.soc-shell .ck-table tbody tr:focus-visible,
+.soc-shell .ck-table tbody td:focus-visible {
+  outline: 2px solid var(--accent-emerald);
+  outline-offset: -2px;
+  position: relative;
+  z-index: 2;
+}
+
+/* Tactile micro-interactions for interactive cards and buttons */
+.soc-shell .ck-card-interactive {
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.soc-shell .ck-card-interactive:hover {
+  border-color: rgba(25, 230, 160, 0.4);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), var(--ck-shadow-glow-sm);
+}
+
+.soc-shell .ck-btn {
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 100ms ease;
+}
+
+.soc-shell .ck-btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 /* Subtle tactical grid backdrop for main workspace */
@@ -277,6 +304,58 @@
 
 .soc-shell select.ck-input option {
   background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+
+/* Base table enhancements */
+.soc-shell .ck-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.75rem;
+}
+
+.soc-shell .ck-table thead th {
+  background-color: #0b120f;
+  color: var(--text-muted);
+  font-family: var(--font-data);
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.625rem 0.875rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.soc-shell .ck-table tbody td {
+  padding: 0.625rem 0.875rem;
+  border-bottom: 1px solid rgba(30, 46, 40, 0.45);
+}
+
+/* Metric card typography */
+.soc-shell .ck-metric-label {
+  font-family: var(--font-data);
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.soc-shell .ck-metric-value {
+  font-family: var(--font-data);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.soc-shell .ck-section-title {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
 }
 

@@ -12,6 +12,19 @@ import { PUNE_COORDS } from './globeUtils';
 function SceneContent({ autoSpin, userInteractingRef, resetTrigger, centerPuneTrigger }) {
   const globeGroupRef = useRef();
   const controlsRef = useRef();
+  const prefersReducedMotionRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      prefersReducedMotionRef.current = mediaQuery.matches;
+      const handler = (e) => {
+        prefersReducedMotionRef.current = e.matches;
+      };
+      mediaQuery.addEventListener?.('change', handler);
+      return () => mediaQuery.removeEventListener?.('change', handler);
+    }
+  }, []);
 
   const targetRotation = useRef({ active: false, x: 0, y: 0 });
 
@@ -72,7 +85,7 @@ function SceneContent({ autoSpin, userInteractingRef, resetTrigger, centerPuneTr
       ) {
         targetRotation.current.active = false;
       }
-    } else if (autoSpin && !userInteractingRef.current) {
+    } else if (autoSpin && !userInteractingRef.current && !prefersReducedMotionRef.current) {
       // Delta-time based smooth rotation (roughly 0.1 rad/sec)
       globeGroupRef.current.rotation.y += delta * 0.12;
     }
