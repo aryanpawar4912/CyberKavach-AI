@@ -28,7 +28,7 @@ ALLOWED_HOSTS = [
     host.strip()
     for host in os.getenv(
         'ALLOWED_HOSTS',
-        'localhost,127.0.0.1,0.0.0.0,.onrender.com,.vercel.app',
+        'localhost,127.0.0.1,0.0.0.0,testserver,.onrender.com,.vercel.app',
     ).split(',')
     if host.strip()
 ]
@@ -129,7 +129,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # REST Framework
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'accounts.authentication.CyberKavachJWTAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
@@ -184,3 +184,8 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 52428800
 ML_INFERENCE_ENABLED = False
 ML_SHADOW_MODE_ENABLED = False
 
+
+# Email Configuration
+EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'no-reply@cyberkavach.ai')
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')

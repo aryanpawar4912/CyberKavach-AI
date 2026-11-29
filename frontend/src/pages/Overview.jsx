@@ -47,29 +47,32 @@ export default function Overview() {
     setAlerts(null);
     setRecent(null);
     try {
-      const [summaryData, activityData, distributionData, categoryData, alertData, recentData] =
-        await Promise.all([
-          dashboardService.getSummary({ params: query, signal }),
-          dashboardService.getActivity(days, { params: query, signal }),
-          dashboardService.getPredictionDistribution({ params: query, signal }),
-          dashboardService.getThreatCategories(query, { signal }),
-          dashboardService.getAlertStatistics({ params: query, signal }),
-          dashboardService.getRecentDetections({ ...query, limit: 10 }, { signal }),
-        ]);
-      setSummary(summaryData);
-      setActivity(activityData);
-      setDistribution(distributionData);
-      setCategories(categoryData);
-      setAlerts(alertData);
-      setRecent(recentData);
+      const results = await Promise.allSettled([
+        dashboardService.getSummary({ params: query, signal }),
+        dashboardService.getActivity(days, { params: query, signal }),
+        dashboardService.getPredictionDistribution({ params: query, signal }),
+        dashboardService.getThreatCategories(query, { signal }),
+        dashboardService.getAlertStatistics({ params: query, signal }),
+        dashboardService.getRecentDetections({ ...query, limit: 10 }, { signal }),
+      ]);
+
+      const [summaryRes, activityRes, distributionRes, categoryRes, alertRes, recentRes] = results;
+
+      if (summaryRes.status === 'fulfilled') setSummary(summaryRes.value);
+      if (activityRes.status === 'fulfilled') setActivity(activityRes.value);
+      if (distributionRes.status === 'fulfilled') setDistribution(distributionRes.value);
+      if (categoryRes.status === 'fulfilled') setCategories(categoryRes.value);
+      if (alertRes.status === 'fulfilled') setAlerts(alertRes.value);
+      if (recentRes.status === 'fulfilled') setRecent(recentRes.value);
+
+      if (summaryRes.status === 'rejected') {
+        const requestError = summaryRes.reason;
+        if (requestError?.code !== 'ERR_CANCELED') {
+          setError(requestError?.response?.data?.error || 'Dashboard summary data could not be loaded.');
+        }
+      }
     } catch (requestError) {
       if (requestError.code !== 'ERR_CANCELED') {
-        setSummary(null);
-        setActivity([]);
-        setDistribution([]);
-        setCategories([]);
-        setAlerts(null);
-        setRecent(null);
         setError(requestError.response?.data?.error || 'Dashboard data could not be loaded.');
       }
     } finally {

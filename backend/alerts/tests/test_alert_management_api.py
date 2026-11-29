@@ -23,12 +23,18 @@ class AlertManagementAPITestCase(TestCase):
             password='ValidPassword123!',
             first_name='SOC Analyst'
         )
+        self.analyst1.profile.role = 'investigator'
+        self.analyst1.profile.save()
+
         self.analyst2 = User.objects.create_user(
             username='analyst_bob',
             email='bob@cyberkavach.ai',
             password='ValidPassword123!',
             first_name='Senior SOC Hunter'
         )
+        self.analyst2.profile.role = 'investigator'
+        self.analyst2.profile.save()
+
         self.regular_user = User.objects.create_user(
             username='regular_guest',
             email='guest@cyberkavach.ai',
@@ -42,6 +48,8 @@ class AlertManagementAPITestCase(TestCase):
             first_name='SOC Analyst',
             is_active=False
         )
+        self.inactive_analyst.profile.role = 'investigator'
+        self.inactive_analyst.profile.save()
 
         self.list_url = reverse('securityalert-list')
 

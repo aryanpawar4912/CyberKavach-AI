@@ -206,6 +206,40 @@ export default function Topbar({ onRefresh }) {
                   {user?.email || 'No email on file'}
                 </div>
               </div>
+              {user?.role === 'administrator' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfile(false);
+                    navigate('/admin-panel/overview');
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-status-critical hover:text-white hover:bg-status-critical/10 transition-colors font-semibold"
+                >
+                  <Shield size={12} className="text-status-critical" /> Admin Panel
+                </button>
+              )}
+              {(user?.role === 'investigator' || user?.role === 'security_analyst') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfile(false);
+                    navigate('/investigator/overview');
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-[#35C7B8] hover:text-white hover:bg-[#35C7B8]/10 transition-colors font-semibold"
+                >
+                  <Shield size={12} className="text-[#35C7B8]" /> Investigator SOC
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowProfile(false);
+                  navigate('/profile');
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 text-xs text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+              >
+                <User size={12} /> Operator Profile
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -214,7 +248,7 @@ export default function Topbar({ onRefresh }) {
                 }}
                 className="w-full flex items-center gap-2 px-3 py-2 text-xs text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
               >
-                <Settings size={12} /> Settings
+                <Settings size={12} /> Settings & Diagnostics
               </button>
               <button
                 type="button"

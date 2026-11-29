@@ -167,10 +167,22 @@ export default function SecurityAlerts() {
     isMountedRef.current = true;
     fetchAnalysts();
     fetchStats();
+    const qSelected = new URLSearchParams(window.location.search).get('selected');
+    if (qSelected) {
+      alertService
+        .get(qSelected)
+        .then((res) => {
+          if (isMountedRef.current && res) {
+            setSelected(res);
+            fetchHistory(res.id);
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       isMountedRef.current = false;
     };
-  }, [fetchAnalysts, fetchStats]);
+  }, [fetchAnalysts, fetchStats, fetchHistory]);
 
   // Reactive queue fetch
   useEffect(() => {

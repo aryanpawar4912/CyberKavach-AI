@@ -16,14 +16,24 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Handle 401 → redirect to login
+// Handle 401 → redirect to login if not already on an auth screen
 api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      localStorage.removeItem('ck_access_token');
-      localStorage.removeItem('ck_refresh_token');
-      window.location.href = '/login';
+      const path = window.location.pathname;
+      const isPublicAuthPage =
+        path === '/login' ||
+        path === '/signup' ||
+        path === '/forgot-password' ||
+        path.startsWith('/reset-password') ||
+        path.startsWith('/invitation');
+
+      if (!isPublicAuthPage) {
+        localStorage.removeItem('ck_access_token');
+        localStorage.removeItem('ck_refresh_token');
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(err);
   }

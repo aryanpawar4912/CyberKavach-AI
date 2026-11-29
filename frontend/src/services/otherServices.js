@@ -14,6 +14,7 @@ export const alertService = {
   async update(id, data) { return (await api.patch(`/alerts/${id}/`, data)).data; },
   async statistics(params = {}, config = {}) { return (await api.get('/alerts/statistics/', { ...config, params })).data; },
   async assign(id, data) { return (await api.post(`/alerts/${id}/assign/`, data)).data; },
+  async claim(id, data = {}) { return (await api.post(`/alerts/${id}/claim/`, data)).data; },
   async triage(id, data) { return (await api.post(`/alerts/${id}/triage/`, data)).data; },
   async addNotes(id, data) { return (await api.post(`/alerts/${id}/notes/`, data)).data; },
   async history(id, config = {}) { return (await api.get(`/alerts/${id}/history/`, config)).data; },

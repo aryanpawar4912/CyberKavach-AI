@@ -3,24 +3,17 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from .models import SecurityAlert, AlertAuditHistory
 from detection.models import LiveDetection
+from accounts.models import UserRole
 
 User = get_user_model()
 
 
 def get_analyst_eligibility_filter():
-    return (
-        Q(first_name__icontains='Analyst') |
-        Q(first_name__icontains='Hunter') |
-        Q(first_name__icontains='Engineer') |
-        Q(first_name__icontains='SOC') |
-        Q(first_name__icontains='Admin') |
-        Q(is_staff=True) |
-        Q(is_superuser=True)
-    )
+    return Q(profile__role=UserRole.INVESTIGATOR, is_active=True)
 
 
 class AlertUserSummarySerializer(serializers.ModelSerializer):
-    role = serializers.CharField(source='first_name', read_only=True)
+    role = serializers.CharField(source='profile.get_role_display', read_only=True, default='Investigator')
 
     class Meta:
         model = User

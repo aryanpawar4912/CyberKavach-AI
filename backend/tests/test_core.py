@@ -20,9 +20,30 @@ from machine_learning.pipeline import train_threat_model
 @override_settings(ML_INFERENCE_ENABLED=True)
 class CyberKavachAPITests(TestCase):
     def setUp(self):
-        self.client = Client()
-        self.user = User.objects.create_user(username='testanalyst', password='password123')
-        self.client.force_login(self.user)
+        # Dedicated Administrator user and client
+        self.admin_user = User.objects.create_user(username='test_admin', password='password123')
+        self.admin_user.profile.role = 'administrator'
+        self.admin_user.profile.save()
+        self.admin_client = Client()
+        self.admin_client.force_login(self.admin_user)
+
+        # Dedicated Investigator user and client
+        self.investigator_user = User.objects.create_user(username='test_investigator', password='password123')
+        self.investigator_user.profile.role = 'investigator'
+        self.investigator_user.profile.save()
+        self.investigator_client = Client()
+        self.investigator_client.force_login(self.investigator_user)
+
+        # Dedicated Standard User and client
+        self.standard_user = User.objects.create_user(username='test_standard', password='password123')
+        self.standard_user.profile.role = 'standard_user'
+        self.standard_user.profile.save()
+        self.standard_client = Client()
+        self.standard_client.force_login(self.standard_user)
+
+        # Backward compatibility aliases
+        self.user = self.admin_user
+        self.client = self.admin_client
         self.uploaded_files = []
 
     def tearDown(self):
@@ -476,9 +497,22 @@ class CyberKavachAPITests(TestCase):
         self.assertEqual(alert.id, SecurityAlert.objects.first().id)
 
     def test_incident_lifecycle(self):
-        incident = Incident.objects.create(title='Test Port Scan', severity='medium')
-        response = self.client.patch(
-            f'/api/v1/incidents/{incident.id}/',
+        # 1. Investigator can create an incident
+        create_resp = self.investigator_client.post(
+            '/api/v1/incidents/',
+            data=json.dumps({
+                'title': 'Test Port Scan',
+                'severity': 'medium',
+                'status': 'open',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(create_resp.status_code, 201)
+        incident_id = create_resp.json()['id']
+
+        # 2. Investigator can perform valid incident updates
+        response = self.investigator_client.patch(
+            f'/api/v1/incidents/{incident_id}/',
             data=json.dumps({
                 'status': 'investigating',
                 'note': 'Investigating abnormal connection.',
@@ -486,6 +520,52 @@ class CyberKavachAPITests(TestCase):
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 200)
-        incident.refresh_from_db()
+        incident = Incident.objects.get(pk=incident_id)
         self.assertEqual(incident.status, 'investigating')
         self.assertEqual(len(incident.notes), 1)
+
+        # 3. Administrator can view incidents where authorized (read-only)
+        admin_view = self.admin_client.get(f'/api/v1/incidents/{incident_id}/')
+        self.assertEqual(admin_view.status_code, 200)
+
+        # 4. Administrator cannot create incidents
+        admin_create = self.admin_client.post(
+            '/api/v1/incidents/',
+            data=json.dumps({
+                'title': 'Admin Unauthorized Incident',
+                'severity': 'high',
+                'status': 'open',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(admin_create.status_code, 403)
+
+        # 5. Administrator cannot perform Investigator-only incident updates
+        admin_update = self.admin_client.patch(
+            f'/api/v1/incidents/{incident_id}/',
+            data=json.dumps({'status': 'closed'}),
+            content_type='application/json',
+        )
+        self.assertEqual(admin_update.status_code, 403)
+
+        # 6. Standard User cannot access incident operations (read, create, update)
+        std_view = self.standard_client.get(f'/api/v1/incidents/{incident_id}/')
+        self.assertEqual(std_view.status_code, 403)
+
+        std_create = self.standard_client.post(
+            '/api/v1/incidents/',
+            data=json.dumps({
+                'title': 'Standard User Incident',
+                'severity': 'low',
+                'status': 'open',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(std_create.status_code, 403)
+
+        std_update = self.standard_client.patch(
+            f'/api/v1/incidents/{incident_id}/',
+            data=json.dumps({'status': 'closed'}),
+            content_type='application/json',
+        )
+        self.assertEqual(std_update.status_code, 403)

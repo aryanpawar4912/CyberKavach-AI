@@ -2,10 +2,12 @@ from rest_framework import viewsets
 from django.db.models import Q
 from .models import AuditLog
 from .serializers import AuditLogSerializer
+from accounts.permissions import IsApplicationAdministrator
 
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = AuditLog.objects.filter(is_demo=False).order_by('-timestamp')
     serializer_class = AuditLogSerializer
+    permission_classes = [IsApplicationAdministrator]
 
     def get_queryset(self):
         qs = super().get_queryset()

@@ -1,13 +1,28 @@
 from rest_framework import viewsets, status
 from rest_framework.response import Response
+from rest_framework.exceptions import MethodNotAllowed
 from .models import Incident
 from .serializers import IncidentSerializer
 from audit.models import AuditLog
+from accounts.permissions import IsInvestigatorOrReadOnlyAdministrator
 from django.utils import timezone
 
 class IncidentViewSet(viewsets.ModelViewSet):
     queryset = Incident.objects.filter(is_demo=False).order_by('-created_at')
     serializer_class = IncidentSerializer
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
+
+    def destroy(self, request, *args, **kwargs):
+        raise MethodNotAllowed('DELETE', detail="Direct deletion of Incident records is prohibited.")
+
+    def perform_create(self, serializer):
+        incident = serializer.save()
+        AuditLog.objects.create(
+            actor=self.request.user.username if self.request.user.is_authenticated else 'system',
+            action=f"Created Incident #{incident.id}: {incident.title}",
+            object_id=f"INC-{incident.id}",
+            outcome='success'
+        )
 
     def update(self, request, *args, **kwargs):
         incident = self.get_object()

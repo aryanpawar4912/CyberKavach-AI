@@ -1,16 +1,15 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  Eye, EyeOff, Lock, User, Mail, Briefcase, AlertTriangle, ArrowRight
-} from 'lucide-react';
+import { useNavigate, Link } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Eye, EyeOff, Lock, User, Mail, AlertTriangle, ArrowRight, Info, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import AuthShell from '../components/common/AuthShell';
+import WelcomeTransition from '../components/common/WelcomeTransition';
 
 export default function Signup() {
   const [formData, setFormData] = useState({
     username: '',
     email: '',
-    role: 'SOC Analyst',
     password: '',
     password_confirm: '',
   });
@@ -18,13 +17,14 @@ export default function Signup() {
   const [showPwd, setShowPwd] = useState(false);
   const [showConfirmPwd, setShowConfirmPwd] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [welcomeUser, setWelcomeUser] = useState(null);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
 
   const { register } = useAuth();
   const navigate = useNavigate();
 
-  // Password Strength Calculation
+  // Password strength
   const calculateStrength = (pwd) => {
     let score = 0;
     if (pwd.length >= 8) score++;
@@ -35,8 +35,8 @@ export default function Signup() {
   };
 
   const strength = calculateStrength(formData.password);
-  const strengthLabels = ['Too Weak', 'Weak', 'Fair', 'Strong', 'Very Strong'];
-  const strengthColors = ['bg-status-critical', 'bg-status-critical', 'bg-status-warning', 'bg-accent-emerald', 'bg-accent-emerald'];
+  const strengthLabels = ['Too Weak', 'Weak', 'Fair', 'Strong', 'Enterprise Grade'];
+  const strengthColors = ['bg-[#FF4D4D]', 'bg-[#FF8800]', 'bg-[#FFB703]', 'bg-[#19E6A0]', 'bg-[#35C7B8]'];
 
   const validate = () => {
     const errs = {};
@@ -86,15 +86,13 @@ export default function Signup() {
 
     setLoading(true);
     try {
-      await register({
+      const u = await register({
         username: formData.username.trim(),
         email: formData.email.trim(),
-        role: formData.role,
-        first_name: formData.role,
         password: formData.password,
         password_confirm: formData.password_confirm,
       });
-      navigate('/', { replace: true });
+      setWelcomeUser(u);
     } catch (err) {
       const data = err.response?.data;
       if (typeof data === 'object') {
@@ -105,175 +103,203 @@ export default function Signup() {
       } else {
         setServerError('Server error during registration. Please try again.');
       }
-    } finally {
       setLoading(false);
     }
   };
 
   return (
-    <AuthShell
-      title="Create an account"
-      prompt="Already have an account?"
-      linkText="Log in"
-      linkTo="/login"
-    >
-          <form onSubmit={handleSubmit} className="auth-form space-y-3.5">
-          {serverError && (
-            <div className="flex items-center gap-2 mb-4 text-xs text-status-critical bg-status-critical-dim border border-status-critical/30 rounded p-2.5">
-              <AlertTriangle size={14} className="flex-shrink-0" />
-              <span>{serverError}</span>
+    <>
+      <AnimatePresence>
+        {welcomeUser && (
+          <WelcomeTransition
+            user={welcomeUser}
+            onComplete={() => navigate('/', { replace: true })}
+          />
+        )}
+      </AnimatePresence>
+
+      <AuthShell
+        title="Create your account"
+        subtitle="Register standard operator access to CyberKavach AI"
+        prompt="Already have an account?"
+        linkText="Log in"
+        linkTo="/login"
+      >
+      {/* Account Clearance Notice Badge */}
+      <div className="mb-4 p-3 rounded-xl bg-[#0F1B16] border border-[#23352E] flex items-start gap-2.5">
+        <Info size={16} className="text-[#19E6A0] flex-shrink-0 mt-0.5" />
+        <div>
+          <div className="flex items-center gap-2 mb-0.5">
+            <span className="text-xs font-semibold text-white">Clearance Tier:</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#19E6A0]/15 text-[#19E6A0] text-[10px] font-mono font-medium border border-[#19E6A0]/30">
+              Standard User
+            </span>
+          </div>
+          <p className="text-[11px] text-[#8FA39A] leading-normal">
+            Self-registration assigns Standard User clearance. Security Analyst and Administrator credentials require an invitation from a SOC Administrator.
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-3.5">
+        {serverError && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex items-center gap-2 text-xs text-[#FF4D4D] bg-[#FF4D4D]/10 border border-[#FF4D4D]/30 rounded-xl p-3"
+          >
+            <AlertTriangle size={15} className="flex-shrink-0" />
+            <span>{serverError}</span>
+          </motion.div>
+        )}
+
+        {/* Username */}
+        <div>
+          <label className="block text-xs font-medium text-[#C8D6CF] mb-1" htmlFor="signup-username">
+            Operator Username
+          </label>
+          <div className="relative">
+            <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5E796D]" />
+            <input
+              id="signup-username"
+              type="text"
+              name="username"
+              value={formData.username}
+              onChange={handleChange}
+              placeholder="e.g. hunter_chen"
+              className={`w-full h-10 pl-10 pr-3 rounded-xl bg-[#0F1B16] border ${
+                errors.username ? 'border-[#FF4D4D]' : 'border-[#22352D]'
+              } text-xs text-white placeholder-[#4E665C] focus:outline-none focus:border-[#19E6A0] focus:ring-1 focus:ring-[#19E6A0] transition-all`}
+            />
+          </div>
+          {errors.username && <p className="text-[11px] text-[#FF4D4D] mt-1">{errors.username}</p>}
+        </div>
+
+        {/* Email */}
+        <div>
+          <label className="block text-xs font-medium text-[#C8D6CF] mb-1" htmlFor="signup-email">
+            Email address
+          </label>
+          <div className="relative">
+            <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5E796D]" />
+            <input
+              id="signup-email"
+              type="email"
+              name="email"
+              value={formData.email}
+              onChange={handleChange}
+              placeholder="s.t.sharkey@outlook.com"
+              className={`w-full h-10 pl-10 pr-3 rounded-xl bg-[#0F1B16] border ${
+                errors.email ? 'border-[#FF4D4D]' : 'border-[#22352D]'
+              } text-xs text-white placeholder-[#4E665C] focus:outline-none focus:border-[#19E6A0] focus:ring-1 focus:ring-[#19E6A0] transition-all`}
+            />
+          </div>
+          {errors.email && <p className="text-[11px] text-[#FF4D4D] mt-1">{errors.email}</p>}
+        </div>
+
+        {/* Password */}
+        <div>
+          <label className="block text-xs font-medium text-[#C8D6CF] mb-1" htmlFor="signup-password">
+            Password (min 8 characters, letters & numbers)
+          </label>
+          <div className="relative">
+            <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5E796D]" />
+            <input
+              id="signup-password"
+              type={showPwd ? 'text' : 'password'}
+              name="password"
+              value={formData.password}
+              onChange={handleChange}
+              placeholder="••••••••••••"
+              className={`w-full h-10 pl-10 pr-10 rounded-xl bg-[#0F1B16] border ${
+                errors.password ? 'border-[#FF4D4D]' : 'border-[#22352D]'
+              } text-xs text-white placeholder-[#4E665C] focus:outline-none focus:border-[#19E6A0] focus:ring-1 focus:ring-[#19E6A0] transition-all`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPwd(!showPwd)}
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#5E796D] hover:text-[#19E6A0]"
+            >
+              {showPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          </div>
+          {errors.password && <p className="text-[11px] text-[#FF4D4D] mt-1">{errors.password}</p>}
+
+          {/* Password Strength Indicator */}
+          {formData.password && (
+            <div className="mt-2 space-y-1">
+              <div className="flex items-center justify-between text-[10px] font-mono">
+                <span className="text-[#8FA39A]">Strength:</span>
+                <span className="text-white font-semibold">{strengthLabels[strength]}</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 h-1">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      idx < strength ? strengthColors[strength] : 'bg-[#1C2C25]'
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
           )}
+        </div>
 
-            {/* Username */}
-            <div>
-              <label className="ck-label block mb-1" htmlFor="signup-username">Operator Username</label>
-              <div className="relative">
-                <User size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
-                <input
-                  id="signup-username"
-                  type="text"
-                  name="username"
-                  value={formData.username}
-                  onChange={handleChange}
-                  placeholder="e.g. hunter_chen"
-                  className={`ck-input pl-8 ${errors.username ? 'border-status-critical focus:border-status-critical' : ''}`}
-                />
-              </div>
-              {errors.username && <p className="text-2xs text-status-critical mt-1">{errors.username}</p>}
-            </div>
-
-            {/* Email */}
-            <div>
-              <label className="ck-label block mb-1" htmlFor="signup-email">Email address</label>
-              <div className="relative">
-                <Mail size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
-                <input
-                  id="signup-email"
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  placeholder="analyst@domain.com"
-                  className={`ck-input pl-8 ${errors.email ? 'border-status-critical focus:border-status-critical' : ''}`}
-                />
-              </div>
-              {errors.email && <p className="text-2xs text-status-critical mt-1">{errors.email}</p>}
-            </div>
-
-            {/* Operational Role */}
-            <div>
-              <label className="ck-label block mb-1" htmlFor="signup-role">Assigned Security Role</label>
-              <div className="relative">
-                <Briefcase size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
-                <select
-                  id="signup-role"
-                  name="role"
-                  value={formData.role}
-                  onChange={handleChange}
-                  className="ck-input pl-8 appearance-none bg-bg-secondary"
-                >
-                  <option value="SOC Analyst">SOC Tier-1 Analyst</option>
-                  <option value="Threat Hunter">Advanced Threat Hunter</option>
-                  <option value="Incident Commander">Incident Response Commander</option>
-                  <option value="Security Engineer">ML Security Engineer</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Password */}
-            <div>
-              <label className="ck-label block mb-1" htmlFor="signup-password">Password</label>
-              <div className="relative">
-                <Lock size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
-                <input
-                  id="signup-password"
-                  type={showPwd ? 'text' : 'password'}
-                  name="password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  placeholder="Min 8 characters (letters + digits)"
-                  className={`ck-input pl-8 pr-8 ${errors.password ? 'border-status-critical' : ''}`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd(!showPwd)}
-                  aria-label={showPwd ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-secondary"
-                >
-                  {showPwd ? <EyeOff size={13} /> : <Eye size={13} />}
-                </button>
-              </div>
-
-              {/* Password strength visualizer */}
-              {formData.password && (
-                <div className="mt-1.5 space-y-1">
-                  <div className="flex gap-1 h-1 w-full bg-bg-primary rounded-full overflow-hidden">
-                    {[1, 2, 3, 4].map((step) => (
-                      <div
-                        key={step}
-                        className={`flex-1 transition-all duration-300 ${
-                          strength >= step ? strengthColors[strength] : 'bg-border'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <div className="flex justify-between text-2xs text-text-muted">
-                    <span>Complexity</span>
-                    <span className="font-mono">{strengthLabels[strength] || 'Too Weak'}</span>
-                  </div>
-                </div>
-              )}
-              {errors.password && <p className="text-2xs text-status-critical mt-1">{errors.password}</p>}
-            </div>
-
-            {/* Confirm Password */}
-            <div>
-              <label className="ck-label block mb-1" htmlFor="signup-confirm-password">Confirm password</label>
-              <div className="relative">
-                <Lock size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
-                <input
-                  id="signup-confirm-password"
-                  type={showConfirmPwd ? 'text' : 'password'}
-                  name="password_confirm"
-                  value={formData.password_confirm}
-                  onChange={handleChange}
-                  placeholder="Repeat exact password"
-                  className={`ck-input pl-8 pr-8 ${errors.password_confirm ? 'border-status-critical' : ''}`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPwd(!showConfirmPwd)}
-                  aria-label={showConfirmPwd ? 'Hide password confirmation' : 'Show password confirmation'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-secondary"
-                >
-                  {showConfirmPwd ? <EyeOff size={13} /> : <Eye size={13} />}
-                </button>
-              </div>
-              {errors.password_confirm && (
-                <p className="text-2xs text-status-critical mt-1">{errors.password_confirm}</p>
-              )}
-            </div>
-
-            {/* Submit Button */}
+        {/* Password Confirm */}
+        <div>
+          <label className="block text-xs font-medium text-[#C8D6CF] mb-1" htmlFor="signup-confirm">
+            Confirm Password
+          </label>
+          <div className="relative">
+            <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5E796D]" />
+            <input
+              id="signup-confirm"
+              type={showConfirmPwd ? 'text' : 'password'}
+              name="password_confirm"
+              value={formData.password_confirm}
+              onChange={handleChange}
+              placeholder="••••••••••••"
+              className={`w-full h-10 pl-10 pr-10 rounded-xl bg-[#0F1B16] border ${
+                errors.password_confirm ? 'border-[#FF4D4D]' : 'border-[#22352D]'
+              } text-xs text-white placeholder-[#4E665C] focus:outline-none focus:border-[#19E6A0] focus:ring-1 focus:ring-[#19E6A0] transition-all`}
+            />
             <button
-              type="submit"
-              disabled={loading}
-              className="ck-btn-primary auth-submit w-full py-2.5 text-xs font-semibold justify-center flex items-center gap-2 mt-2 shadow-glow-sm cursor-pointer"
+              type="button"
+              onClick={() => setShowConfirmPwd(!showConfirmPwd)}
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#5E796D] hover:text-[#19E6A0]"
             >
-              {loading ? (
-                <>
-                  <div className="w-3.5 h-3.5 border-2 border-bg-primary border-t-transparent rounded-full animate-spin" />
-                  <span>Enrolling Credentials…</span>
-                </>
-              ) : (
-                <>
-                  <span>Create Account</span>
-                  <ArrowRight size={13} />
-                </>
-              )}
+              {showConfirmPwd ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
-          </form>
+          </div>
+          {errors.password_confirm && (
+            <p className="text-[11px] text-[#FF4D4D] mt-1">{errors.password_confirm}</p>
+          )}
+        </div>
+
+        {/* Solid Vivid Neon Green Primary Button */}
+        <motion.button
+          type="submit"
+          disabled={loading}
+          whileHover={{ scale: 1.01 }}
+          whileTap={{ scale: 0.99 }}
+          className="w-full h-11 mt-3 rounded-xl bg-[#19E6A0] hover:bg-[#20F0A8] active:bg-[#16CF90] text-[#070D0B] font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(25,230,160,0.35)] hover:shadow-[0_0_35px_rgba(25,230,160,0.5)] disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+        >
+          {loading ? (
+            <div className="flex items-center gap-2">
+              <div className="w-4 h-4 border-2 border-[#070D0B] border-t-transparent rounded-full animate-spin" />
+              <span>Registering User…</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <CheckCircle2 size={16} />
+              <span>Create Account</span>
+              <ArrowRight size={15} strokeWidth={2.4} />
+            </div>
+          )}
+        </motion.button>
+      </form>
     </AuthShell>
+    </>
   );
 }

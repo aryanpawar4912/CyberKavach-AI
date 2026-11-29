@@ -9,6 +9,7 @@ from alerts.models import SecurityAlert
 from datasets.models import Dataset
 from detection.models import DetectionRecord
 from machine_learning.models import TrainedModel
+from accounts.models import UserRole
 
 
 BENIGN_LABELS = {'benign', 'normal', '0'}
@@ -83,11 +84,19 @@ def prediction_counts(queryset=None, dataset_id=None):
     }
 
 
-def dashboard_summary(dataset_id=None):
+def dashboard_summary(dataset_id=None, user=None):
     models = TrainedModel.objects.exclude(dataset__is_demo=True).only('artifact_path')
     datasets = Dataset.objects.filter(status='ready', is_demo=False)
     detections = DetectionRecord.objects.exclude(dataset__is_demo=True)
     alerts = SecurityAlert.objects.exclude(detection_record__dataset__is_demo=True)
+
+    if user and getattr(user, 'is_authenticated', False):
+        profile = getattr(user, 'profile', None)
+        if profile and profile.role == UserRole.STANDARD_USER:
+            datasets = datasets.filter(uploaded_by=user)
+            detections = detections.filter(dataset__uploaded_by=user)
+            alerts = alerts.filter(detection_record__dataset__uploaded_by=user)
+
     if dataset_id is not None:
         models = models.filter(dataset_id=dataset_id)
         datasets = datasets.filter(pk=dataset_id)

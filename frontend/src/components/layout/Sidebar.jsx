@@ -17,25 +17,27 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
-  Shield,
+  Users,
+  User,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 
 const NAV_GROUPS = [
   {
     title: 'COMMAND CENTER',
     items: [
       { to: '/', label: 'Overview', icon: LayoutDashboard, exact: true },
-      { to: '/live-monitoring', label: 'Live Monitoring', icon: Activity },
+      { to: '/live-monitoring', label: 'Live Monitoring', icon: Activity, roles: ['investigator', 'administrator'] },
     ],
   },
   {
     title: 'THREAT INTELLIGENCE',
     items: [
-      { to: '/network', label: 'Network Monitor', icon: Network },
+      { to: '/network', label: 'Network Monitor', icon: Network, roles: ['investigator', 'administrator'] },
       { to: '/threat-detection', label: 'Threat Detection', icon: ShieldAlert },
-      { to: '/alerts', label: 'Security Alerts', icon: Bell },
-      { to: '/incidents', label: 'Incident Investigation', icon: Microscope },
+      { to: '/alerts', label: 'Security Alerts', icon: Bell, roles: ['investigator', 'administrator'] },
+      { to: '/incidents', label: 'Incident Investigation', icon: Microscope, roles: ['investigator', 'administrator'] },
     ],
   },
   {
@@ -51,8 +53,9 @@ const NAV_GROUPS = [
     title: 'SYSTEM',
     items: [
       { to: '/reports', label: 'Reports', icon: FileText },
-      { to: '/audit-logs', label: 'Audit Logs', icon: ScrollText },
+      { to: '/audit-logs', label: 'Audit Logs', icon: ScrollText, roles: ['administrator'] },
       { to: '/settings', label: 'Settings', icon: Settings },
+      { to: '/profile', label: 'Profile', icon: User },
     ],
   },
 ];
@@ -73,7 +76,47 @@ const STATUS_LABELS = {
 
 export default function Sidebar() {
   const { sidebarCollapsed, setSidebarCollapsed, systemStatus } = useApp();
+  const { role, isAdmin } = useAuth();
   const location = useLocation();
+
+  const normalizedRole = role === 'security_analyst' ? 'investigator' : (role || 'standard_user');
+
+  const navGroups = React.useMemo(() => {
+    return NAV_GROUPS.map((group) => {
+      let items = group.items.filter((item) => {
+        if (!item.roles) return true;
+        return (
+          item.roles.includes(normalizedRole) ||
+          (normalizedRole === 'investigator' && item.roles.includes('security_analyst'))
+        );
+      });
+
+      if (group.title === 'SYSTEM' && isAdmin) {
+        const hasAdmin = items.some((it) => it.to.startsWith('/admin-panel'));
+        if (!hasAdmin) {
+          items = [
+            ...items,
+            { to: '/admin-panel/overview', label: 'Admin Panel', icon: Users, roles: ['administrator'] },
+          ];
+        }
+      }
+
+      if (group.title === 'COMMAND CENTER' && normalizedRole === 'investigator') {
+        const hasInvestigator = items.some((it) => it.to.startsWith('/investigator'));
+        if (!hasInvestigator) {
+          items = [
+            { to: '/investigator/overview', label: 'Investigator Workspace', icon: Shield, roles: ['investigator'] },
+            ...items,
+          ];
+        }
+      }
+
+      return {
+        ...group,
+        items,
+      };
+    }).filter((group) => group.items.length > 0);
+  }, [normalizedRole, isAdmin]);
 
   const statusDotClass = STATUS_DOT_CLASSES[systemStatus] || STATUS_DOT_CLASSES.checking;
   const statusLabel = STATUS_LABELS[systemStatus] || STATUS_LABELS.checking;
@@ -88,8 +131,8 @@ export default function Sidebar() {
     >
       {/* Brand area */}
       <div className="flex items-center gap-2.5 px-3 h-topbar border-b border-border flex-shrink-0">
-        <div className="flex-shrink-0 w-8 h-8 rounded-md bg-accent-emerald-dim/60 border border-border-accent flex items-center justify-center shadow-glow-sm">
-          <Shield size={16} className="text-accent-emerald" strokeWidth={1.75} />
+        <div className="flex-shrink-0 w-8 h-8 rounded-md bg-[#0A130F] border border-[#19E6A0]/50 p-0.5 flex items-center justify-center shadow-glow-sm overflow-hidden">
+          <img src="/cyberkavach-logo.jpg" alt="CyberKavach AI Logo" className="w-full h-full object-contain" />
         </div>
         <AnimatePresence>
           {!sidebarCollapsed && (
@@ -113,7 +156,7 @@ export default function Sidebar() {
 
       {/* Navigation groups */}
       <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 space-y-4">
-        {NAV_GROUPS.map((group) => (
+        {navGroups.map((group) => (
           <div key={group.title} className="space-y-0.5">
             {!sidebarCollapsed ? (
               <div className="soc-nav-group-label px-3.5 pb-1">

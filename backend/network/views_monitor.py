@@ -12,13 +12,14 @@ All endpoints require JWT authentication (IsAuthenticated).
 
 from rest_framework import status, views
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from accounts.permissions import IsInvestigatorOrReadOnlyAdministrator, IsInvestigatorOnly
 
 from .capture import (
     PacketCaptureEngine,
     CapturePermissionError,
     InterfaceNotFoundError,
     NpcapNotAvailableError,
+    PacketCaptureError,
 )
 
 # Singleton engine shared across requests
@@ -26,7 +27,7 @@ engine = PacketCaptureEngine()
 
 
 class MonitorStatusView(views.APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
 
     def get(self, request):
         return Response({
@@ -38,7 +39,7 @@ class MonitorStatusView(views.APIView):
 
 
 class MonitorStartView(views.APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsInvestigatorOnly]
 
     def post(self, request):
         iface = request.data.get("interface")
@@ -55,13 +56,15 @@ class MonitorStartView(views.APIView):
             return Response({"error": str(e)}, status=status.HTTP_404_NOT_FOUND)
         except NpcapNotAvailableError as e:
             return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        except PacketCaptureError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         except RuntimeError as e:  # duplicate start or other runtime issues
             return Response({"error": str(e)}, status=status.HTTP_409_CONFLICT)
         return Response({"status": "started", "interface": iface}, status=status.HTTP_200_OK)
 
 
 class MonitorStopView(views.APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsInvestigatorOnly]
 
     def post(self, request):
         if not engine._is_running:
@@ -71,7 +74,7 @@ class MonitorStopView(views.APIView):
 
 
 class MonitorInterfacesView(views.APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
 
     def get(self, request):
         interfaces = PacketCaptureEngine.list_interfaces()
@@ -79,7 +82,7 @@ class MonitorInterfacesView(views.APIView):
 
 
 class MonitorFlowsView(views.APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
 
     def get(self, request):
         # Return flow metadata only – no raw packet payloads.

@@ -11,9 +11,28 @@ const SEVERITY_MAP = {
   unknown:  { label: 'Unknown',  cls: 'ck-badge-unknown' },
 };
 
-export function SeverityBadge({ level = 'unknown', label }) {
-  const { label: defaultLabel, cls } = SEVERITY_MAP[level?.toLowerCase()] || SEVERITY_MAP.unknown;
+export function SeverityBadge({ level, severity, label }) {
+  const sev = level || severity || 'unknown';
+  const { label: defaultLabel, cls } = SEVERITY_MAP[sev?.toLowerCase()] || SEVERITY_MAP.unknown;
   return <span className={cls}>{label || defaultLabel}</span>;
+}
+
+export function StatusBadge({ status }) {
+  const map = {
+    new: { label: 'New', cls: 'bg-[#35C7B8]/10 text-[#35C7B8] border-[#35C7B8]/30' },
+    investigating: { label: 'Investigating', cls: 'bg-[#F5B942]/10 text-[#F5B942] border-[#F5B942]/30' },
+    resolved: { label: 'Resolved', cls: 'bg-[#19E6A0]/10 text-[#19E6A0] border-[#19E6A0]/30' },
+    false_positive: { label: 'False Positive', cls: 'bg-[#718279]/10 text-[#A4B8AC] border-[#718279]/30' },
+    dismissed: { label: 'Dismissed', cls: 'bg-[#4E665C]/10 text-[#718279] border-[#4E665C]/30' },
+    open: { label: 'Open', cls: 'bg-[#35C7B8]/10 text-[#35C7B8] border-[#35C7B8]/30' },
+    closed: { label: 'Closed', cls: 'bg-[#19E6A0]/10 text-[#19E6A0] border-[#19E6A0]/30' },
+  };
+  const item = map[status?.toLowerCase()] || { label: status || 'Unknown', cls: 'bg-[#1E2E28] text-[#718279] border-[#1E2E28]' };
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-medium border ${item.cls}`}>
+      {item.label}
+    </span>
+  );
 }
 
 export function StatusDot({ status = 'unknown', size = 'sm' }) {

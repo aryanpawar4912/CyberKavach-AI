@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 from rest_framework.exceptions import ValidationError, MethodNotAllowed
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from accounts.permissions import IsInvestigatorOrReadOnlyAdministrator
 
 from .models import SecurityAlert, AlertAuditHistory
 from .serializers import (
@@ -44,7 +45,7 @@ class SecurityAlertViewSet(viewsets.ModelViewSet):
     assignment, triage, investigation notes, audit history, and live detection escalation.
     """
     queryset = SecurityAlert.objects.all().order_by('-created_at')
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
 
     def get_serializer_class(self):
         if self.action in ('partial_update', 'update'):
@@ -167,6 +168,65 @@ class SecurityAlertViewSet(viewsets.ModelViewSet):
             AuditLog.objects.create(
                 actor=request.user.username if request.user.is_authenticated else 'system',
                 action=f"{action_name.capitalize()} Alert #{alert.id} to '{new_assignee_username or 'None'}'",
+                object_id=f"Alert-{alert.id}",
+                outcome='success'
+            )
+
+        return Response(SecurityAlertSerializer(alert).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'], url_path='claim', url_name='claim')
+    def claim_alert(self, request, pk=None):
+        """
+        POST /api/v1/alerts/{id}/claim/
+        Atomically claims an unassigned alert for the requesting investigator.
+        Locks the alert row to prevent concurrent assignment race conditions.
+        Returns HTTP 409 Conflict if already claimed by a different investigator.
+        """
+        alert_pk = self.get_object().pk
+        comment = request.data.get('comment', '')
+
+        with transaction.atomic():
+            alert = SecurityAlert.objects.select_for_update().select_related('assigned_to').get(pk=alert_pk)
+
+            # Check if alert is already assigned
+            if alert.assigned_to is not None:
+                if alert.assigned_to == request.user:
+                    return Response({
+                        'message': 'Alert is already assigned to you.',
+                        'alert': SecurityAlertSerializer(alert).data
+                    }, status=status.HTTP_200_OK)
+                return Response({
+                    'error': f"Alert has already been claimed by {alert.assigned_to.username}.",
+                    'assigned_to': alert.assigned_to.username,
+                    'alert': SecurityAlertSerializer(alert).data
+                }, status=status.HTTP_409_CONFLICT)
+
+            # Assign to requesting user
+            alert.assigned_to = request.user
+            prev_status = alert.status
+            new_status = alert.status
+            if alert.status == 'new':
+                alert.status = 'investigating'
+                new_status = 'investigating'
+
+            alert.save(update_fields=['assigned_to', 'status', 'updated_at'])
+
+            AlertAuditHistory.objects.create(
+                alert=alert,
+                actor=request.user if request.user.is_authenticated else None,
+                action='claimed',
+                previous_status=prev_status,
+                new_status=new_status,
+                previous_assignee_id='',
+                new_assignee_id=str(request.user.id),
+                previous_assignee_username='',
+                new_assignee_username=request.user.username,
+                comment=comment or f"Alert claimed by {request.user.username}.",
+            )
+
+            AuditLog.objects.create(
+                actor=request.user.username if request.user.is_authenticated else 'system',
+                action=f"Claimed Alert #{alert.id}",
                 object_id=f"Alert-{alert.id}",
                 outcome='success'
             )
@@ -396,7 +456,7 @@ class SecurityAlertViewSet(viewsets.ModelViewSet):
 
 
 class AlertStatisticsView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
 
     def get(self, request):
         alerts = SecurityAlert.objects.exclude(detection_record__dataset__is_demo=True)

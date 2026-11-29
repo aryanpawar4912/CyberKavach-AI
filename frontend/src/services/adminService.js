@@ -1,0 +1,75 @@
+import api from './api';
+
+export const adminService = {
+  async getOverview() {
+    const res = await api.get('/admin/overview/');
+    return res.data;
+  },
+
+  async getUsers(params = {}) {
+    const res = await api.get('/admin/users/', { params });
+    return res.data;
+  },
+
+  async getUserStats() {
+    const res = await api.get('/admin/users/stats/');
+    return res.data;
+  },
+
+  async toggleUserStatus(userId, isActive) {
+    const res = await api.post(`/admin/users/${userId}/toggle-status/`, { is_active: isActive });
+    return res.data;
+  },
+
+  async getInvitations(params = {}) {
+    const res = await api.get('/admin/invitations/', { params });
+    return res.data;
+  },
+
+  async createInvitation(data) {
+    const res = await api.post('/admin/invitations/create/', data);
+    return res.data;
+  },
+
+  async revokeInvitation(invitationId) {
+    const res = await api.post(`/admin/invitations/${invitationId}/revoke/`);
+    return res.data;
+  },
+
+  async getDatasets(params = {}) {
+    const res = await api.get('/admin/datasets/', { params });
+    return res.data;
+  },
+
+  async getSystemHealth() {
+    const res = await api.get('/admin/system-health/');
+    return res.data;
+  },
+
+  async getSettings() {
+    const res = await api.get('/admin/settings/');
+    return res.data;
+  },
+
+  async updateSetting(key, value) {
+    const res = await api.patch('/admin/settings/', { key, value });
+    return res.data;
+  },
+
+  async getAuditLogs(params = {}) {
+    const res = await api.get('/audit/logs/', { params });
+    return res.data;
+  },
+
+  async getModels() {
+    const res = await api.get('/models/');
+    return res.data;
+  },
+
+  async retrainModel(modelId, data = {}) {
+    const res = await api.post('/models/train/', data);
+    return res.data;
+  },
+};
+
+export default adminService;

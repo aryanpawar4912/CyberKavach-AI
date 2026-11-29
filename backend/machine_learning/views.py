@@ -7,6 +7,7 @@ from .pipeline import train_threat_model
 from datasets.models import Dataset
 from audit.models import AuditLog
 from rest_framework.exceptions import ValidationError
+from accounts.permissions import IsApplicationAdministrator
 
 
 def models_for_request(request):
@@ -54,6 +55,8 @@ class ModelEvaluationMetricsView(APIView):
 
 
 class ModelTrainView(APIView):
+    permission_classes = [IsApplicationAdministrator]
+
     def post(self, request):
         dataset_id = request.data.get('dataset_id')
         model_name = request.data.get('model_name', 'random_forest')

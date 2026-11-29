@@ -7,21 +7,49 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from .models import Dataset
 from .serializers import DatasetSerializer
 from .adapters import detect_schema, find_label_column
+from accounts.models import UserRole
 
 class DatasetViewSet(viewsets.ModelViewSet):
     queryset = Dataset.objects.all().order_by('-uploaded_at')
     serializer_class = DatasetSerializer
 
     def get_queryset(self):
-        return super().get_queryset().filter(is_demo=False)
+        qs = super().get_queryset().filter(is_demo=False)
+        user = self.request.user
+        if not user.is_authenticated:
+            return qs.none()
+        profile = getattr(user, 'profile', None)
+        if profile and profile.role == UserRole.STANDARD_USER:
+            return qs.filter(uploaded_by=user)
+        return qs
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        user = request.user
+        profile = getattr(user, 'profile', None)
+        if profile and profile.role == UserRole.STANDARD_USER:
+            if instance.uploaded_by != user:
+                return Response({'error': 'You do not have permission to delete this dataset.'}, status=status.HTTP_403_FORBIDDEN)
+        elif profile and profile.role == UserRole.INVESTIGATOR:
+            return Response({'error': 'Investigators are not permitted to delete datasets.'}, status=status.HTTP_403_FORBIDDEN)
+        return super().destroy(request, *args, **kwargs)
 
 
 class DatasetStatisticsView(APIView):
     def get(self, request, pk):
+        user = request.user
+        if not user.is_authenticated:
+            return Response({'detail': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+
         try:
             dataset = Dataset.objects.get(pk=pk, is_demo=False)
         except Dataset.DoesNotExist:
             return Response({'error': 'Dataset not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        profile = getattr(user, 'profile', None)
+        if profile and profile.role == UserRole.STANDARD_USER:
+            if dataset.uploaded_by != user:
+                return Response({'error': 'Dataset not found.'}, status=status.HTTP_404_NOT_FOUND)
 
         return Response({
             'id': dataset.id,
@@ -58,7 +86,8 @@ class DatasetUploadView(APIView):
             name=file_obj.name,
             file=file_obj,
             file_size_bytes=file_obj.size,
-            status='processing'
+            status='processing',
+            uploaded_by=request.user if request.user.is_authenticated else None,
         )
 
         try:

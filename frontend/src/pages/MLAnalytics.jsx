@@ -8,6 +8,7 @@ import { modelService } from '../services/otherServices';
 import { datasetService } from '../services/datasetService';
 import { StatusDot } from '../components/common/Badges';
 import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
 
 const ALGORITHMS = [
   { key: 'random_forest', label: 'Random Forest', type: 'Ensemble Bagging', desc: '50 Estimators, max-depth 12' },
@@ -36,6 +37,7 @@ export default function MLAnalytics() {
   const [loadError, setLoadError] = useState('');
   const [trainingModel, setTrainingModel] = useState(null);
   const { addNotification } = useApp();
+  const { isAdmin } = useAuth();
 
   useEffect(() => {
     fetchInitialData();
@@ -232,24 +234,30 @@ export default function MLAnalytics() {
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleTrain(key)}
-                  disabled={isTraining || !selectedDatasetId}
-                  className="ck-btn-primary w-full py-2 text-xs flex items-center justify-center gap-2 cursor-pointer shadow-glow-sm"
-                >
-                  {isTraining ? (
-                    <>
-                      <div className="w-3.5 h-3.5 border-2 border-bg-primary border-t-transparent rounded-full animate-spin" />
-                      <span>Training {label}…</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play size={12} fill="currentColor" />
-                      <span>{m ? 'Re-Train Model' : 'Train Model'}</span>
-                    </>
-                  )}
-                </button>
+                {isAdmin ? (
+                  <button
+                    type="button"
+                    onClick={() => handleTrain(key)}
+                    disabled={isTraining || !selectedDatasetId}
+                    className="ck-btn-primary w-full py-2 text-xs flex items-center justify-center gap-2 cursor-pointer shadow-glow-sm"
+                  >
+                    {isTraining ? (
+                      <>
+                        <div className="w-3.5 h-3.5 border-2 border-bg-primary border-t-transparent rounded-full animate-spin" />
+                        <span>Training {label}…</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play size={12} fill="currentColor" />
+                        <span>{m ? 'Re-Train Model' : 'Train Model'}</span>
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <div className="text-center py-2 px-2 rounded bg-bg-card border border-border/40 text-[10px] font-mono text-text-muted">
+                    Admin Clearance Required to Retrain
+                  </div>
+                )}
               </div>
             );
           })}

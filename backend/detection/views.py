@@ -21,6 +21,8 @@ from machine_learning.pipeline import train_threat_model, predict_with_artifact
 from alerts.models import SecurityAlert
 from audit.models import AuditLog
 from dashboard.services import BENIGN_LABELS, UNKNOWN_LABELS
+from accounts.models import UserRole
+from accounts.permissions import IsInvestigatorOrReadOnlyAdministrator
 
 CRITICAL_ATTACKS = {'infiltration', 'heartbleed', 'ddos', 'bot', 'rootkit', 'backdoor'}
 HIGH_ATTACKS = {
@@ -96,6 +98,15 @@ class DetectionPredictView(APIView):
                 return Response(
                     {'error': 'Dataset processing has not completed successfully.'},
                     status=status.HTTP_409_CONFLICT,
+                )
+
+        # Check ownership for standard users
+        profile = getattr(request.user, 'profile', None)
+        if profile and profile.role == UserRole.STANDARD_USER:
+            if dataset.uploaded_by != request.user:
+                return Response(
+                    {'error': 'You do not have permission to run predictions on this dataset.'},
+                    status=status.HTTP_403_FORBIDDEN,
                 )
 
         # Look up or train model
@@ -293,6 +304,13 @@ class DetectionHistoryViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        user = self.request.user
+        if not user.is_authenticated:
+            return qs.none()
+        profile = getattr(user, 'profile', None)
+        if profile and profile.role == UserRole.STANDARD_USER:
+            qs = qs.filter(dataset__uploaded_by=user)
+
         model_filter = self.request.query_params.get('model')
         if model_filter:
             qs = qs.filter(model_name__icontains=model_filter)
@@ -330,6 +348,12 @@ class DetectionDetailView(APIView):
             ).select_related('dataset').get(pk=pk)
         except DetectionRecord.DoesNotExist:
             return Response({'error': 'Detection record not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        profile = getattr(request.user, 'profile', None)
+        if profile and profile.role == UserRole.STANDARD_USER:
+            if not (record.dataset and record.dataset.uploaded_by == request.user):
+                return Response({'error': 'Detection record not found.'}, status=status.HTTP_404_NOT_FOUND)
+
         return Response(DetectionRecordSerializer(record).data)
 
 
@@ -339,7 +363,7 @@ class LiveDetectionListView(APIView):
     Read-only paginated listing of Phase 5 LiveDetection records.
     Supports filtering by predicted_class, flow_uuid, min_probability, start, end.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
     pagination_class = BoundedPageNumberPagination
 
     def get(self, request):
@@ -426,7 +450,7 @@ class LiveDetectionDetailView(APIView):
     GET /api/v1/detection/live/<uuid>/
     Read-only retrieval of a single LiveDetection by flow_uuid.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
 
     def get(self, request, flow_uuid):
         try:
@@ -448,7 +472,7 @@ class LiveDetectionStatsView(APIView):
     GET /api/v1/detection/live/stats/
     Aggregates statistics for LiveDetection records within a window_minutes timeframe.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
 
     DEFAULT_WINDOW_MINUTES = 60
     MAX_WINDOW_MINUTES = 10080  # 7 days
