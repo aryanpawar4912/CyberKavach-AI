@@ -30,7 +30,13 @@ class TestDiagnosticEvaluation(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.artifact_path = os.path.join("backend", "trained_models", "random_forest_1.joblib")
+        project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        candidates = [
+            os.path.join(project_root, "backend", "trained_models", "random_forest_1.joblib"),
+            os.path.join("backend", "trained_models", "random_forest_1.joblib"),
+            os.path.join("trained_models", "random_forest_1.joblib"),
+        ]
+        cls.artifact_path = next((p for p in candidates if os.path.isfile(p)), candidates[0])
 
     def test_artifact_loading_and_sha256(self):
         info = load_canonical_artifact(self.artifact_path)

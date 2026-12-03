@@ -109,11 +109,55 @@ class MLAlgorithmsValidationTests(TestCase):
     def setUp(self):
         self.api_client = APIClient()
         User = get_user_model()
-        self.test_user = User.objects.create_user(
-            username="val_tester",
+        self.admin_user = User.objects.create_user(
+            username="val_admin",
+            password="ValPassword123!",
+            is_staff=True,
+        )
+        if hasattr(self.admin_user, "profile"):
+            self.admin_user.profile.role = "administrator"
+            self.admin_user.profile.save(update_fields=["role"])
+
+        self.standard_user = User.objects.create_user(
+            username="val_standard",
             password="ValPassword123!",
         )
-        self.api_client.force_authenticate(user=self.test_user)
+        if hasattr(self.standard_user, "profile"):
+            self.standard_user.profile.role = "standard_user"
+            self.standard_user.profile.save(update_fields=["role"])
+
+        self.investigator_user = User.objects.create_user(
+            username="val_investigator",
+            password="ValPassword123!",
+        )
+        if hasattr(self.investigator_user, "profile"):
+            self.investigator_user.profile.role = "investigator"
+            self.investigator_user.profile.save(update_fields=["role"])
+
+        # Authenticate test client as Administrator for training operations
+        self.api_client.force_authenticate(user=self.admin_user)
+
+    def test_rbac_denies_unauthorized_training(self):
+        """Verify model-train endpoint strictly enforces RBAC (401 for anon, 403 for standard/investigator)."""
+        train_url = reverse("model-train")
+        payload = {"dataset_id": self.dataset.id, "model_name": "decision_tree"}
+
+        # 1. Unauthenticated -> 401
+        anon_client = APIClient()
+        resp_anon = anon_client.post(train_url, payload, format="json")
+        self.assertEqual(resp_anon.status_code, 401)
+
+        # 2. Standard User -> 403 Forbidden
+        std_client = APIClient()
+        std_client.force_authenticate(user=self.standard_user)
+        resp_std = std_client.post(train_url, payload, format="json")
+        self.assertEqual(resp_std.status_code, 403)
+
+        # 3. Investigator -> 403 Forbidden
+        inv_client = APIClient()
+        inv_client.force_authenticate(user=self.investigator_user)
+        resp_inv = inv_client.post(train_url, payload, format="json")
+        self.assertEqual(resp_inv.status_code, 403)
 
     def test_prediction_all_six_algorithms(self):
         """Verify that training and subsequent prediction succeed for all 6 algorithms."""

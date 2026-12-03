@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 from datetime import timedelta
 import dj_database_url
@@ -126,6 +127,11 @@ os.makedirs(MODELS_DIR, exist_ok=True)
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# Authentication Backends: supports username, case-insensitive username, and email login
+AUTHENTICATION_BACKENDS = [
+    'accounts.backends.EmailOrUsernameModelBackend',
+]
+
 # REST Framework
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
@@ -148,11 +154,16 @@ SIMPLE_JWT = {
 }
 
 # CORS Configuration
+_DEFAULT_DEV_ORIGINS = (
+    'http://localhost:5173,http://127.0.0.1:5173,'
+    'http://localhost:5174,http://127.0.0.1:5174,'
+    'http://localhost:3000'
+)
 CORS_ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
         'CORS_ALLOWED_ORIGINS',
-        'http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000',
+        _DEFAULT_DEV_ORIGINS if DEBUG else '',
     ).split(',')
     if origin.strip()
 ]
@@ -161,7 +172,7 @@ CORS_ALLOW_ALL_ORIGINS = (
 )
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
-    for origin in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',')
+    for origin in os.getenv('CSRF_TRUSTED_ORIGINS', _DEFAULT_DEV_ORIGINS if DEBUG else '').split(',')
     if origin.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
@@ -181,7 +192,11 @@ SECURE_HSTS_PRELOAD = not DEBUG
 DATA_UPLOAD_MAX_MEMORY_SIZE = 52428800
 FILE_UPLOAD_MAX_MEMORY_SIZE = 52428800
 
-ML_INFERENCE_ENABLED = False
+_RUNNING_TESTS = 'test' in sys.argv or 'unittest' in sys.modules or 'pytest' in sys.modules
+ML_INFERENCE_ENABLED = os.getenv(
+    'ML_INFERENCE_ENABLED',
+    'False' if (_RUNNING_TESTS or not DEBUG) else 'True',
+).strip().lower() in ('true', '1', 't')
 ML_SHADOW_MODE_ENABLED = False
 
 
@@ -189,3 +204,14 @@ ML_SHADOW_MODE_ENABLED = False
 EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'no-reply@cyberkavach.ai')
 FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
+
+# Temporal Threat Correlation Engine (defaults to 'simulation' mode)
+TEMPORAL_CORRELATION_MODE = os.getenv('TEMPORAL_CORRELATION_MODE', 'simulation')
+TEMPORAL_CORRELATION_RULE_VERSION = os.getenv('TEMPORAL_CORRELATION_RULE_VERSION', 'v1.0-5in60s')
+TEMPORAL_CORRELATION_WINDOW_SECONDS = float(os.getenv('TEMPORAL_CORRELATION_WINDOW_SECONDS', '60.0'))
+TEMPORAL_CORRELATION_MIN_COUNT = int(os.getenv('TEMPORAL_CORRELATION_MIN_COUNT', '5'))
+
+# Detection Provenance and Scoping Defaults (Phase 0.9)
+DEFAULT_SENSOR_ID = os.getenv('DEFAULT_SENSOR_ID', 'sensor-primary-lan')
+DEFAULT_TENANT_ID = os.getenv('DEFAULT_TENANT_ID', 'tenant-default')
+MULTI_TENANT_MODE = os.getenv('MULTI_TENANT_MODE', 'false').lower() in ('true', '1', 't')

@@ -379,8 +379,13 @@ class InferenceService:
 
             t0 = time.perf_counter()
             try:
-                preds = self._model.predict(X_scaled)
                 probs = self._model.predict_proba(X_scaled)
+                # For real scikit-learn tree ensembles (e.g., RandomForestClassifier),
+                # predict() is strictly equivalent to classes_[argmax(predict_proba())].
+                # Skip redundant predict() traversal on ensembles; fall back to predict()
+                # only for custom/mock estimators that may override predict() independently.
+                use_argmax = hasattr(self._model, "estimators_")
+                preds = None if use_argmax else self._model.predict(X_scaled)
             except Exception as exc:
                 raise InferencePredictionError(f"Model prediction failed: {exc}") from exc
             latency_ms = (time.perf_counter() - t0) * 1000.0
@@ -409,7 +414,11 @@ class InferenceService:
         # Freeze the mapping to enforce immutability
         raw_probabilities = MappingProxyType(raw_probabilities)
 
-        predicted_class = str(preds[0])
+        if preds is not None:
+            predicted_class = str(preds[0])
+        else:
+            pred_idx = int(np.argmax(prob_row))
+            predicted_class = str(classes[pred_idx])
 
         return PredictionResult(
             predicted_class=predicted_class,
@@ -418,3 +427,92 @@ class InferenceService:
             model_name=self._model_name,
             model_version=self._model_version,
         )
+
+    def predict_batch(
+        self,
+        batch: Sequence[Union[Dict[str, Any], pd.DataFrame, pd.Series, Any]],
+    ) -> List[PredictionResult]:
+        """Validate input features, scale, and execute vectorized batch prediction.
+
+        Parameters
+        ----------
+        batch : Sequence of dict, pd.DataFrame, pd.Series, or FlowSnapshot objects.
+
+        Returns
+        -------
+        List[PredictionResult]
+            Structured results for each input item, maintaining exact input order.
+        """
+        self.ensure_loaded()
+        if not batch:
+            return []
+
+        # Vectorized DataFrame construction
+        # Fast path if all items are FlowSnapshot instances with to_batch_dataframe
+        first_item = batch[0]
+        if hasattr(first_item, "to_batch_dataframe") or (
+            hasattr(first_item, "__class__") and hasattr(first_item.__class__, "to_batch_dataframe")
+        ):
+            try:
+                df_batch = first_item.__class__.to_batch_dataframe(batch)
+            except Exception:
+                row_dfs = [self.validate_features(item) for item in batch]
+                df_batch = pd.concat(row_dfs, ignore_index=True)
+        else:
+            row_dfs = [self.validate_features(item) for item in batch]
+            df_batch = pd.concat(row_dfs, ignore_index=True)
+
+        with self._prediction_lock:
+            try:
+                X_scaled = self._scaler.transform(df_batch.values)
+            except Exception as exc:
+                raise InferencePredictionError(f"Scaler transformation failed: {exc}") from exc
+
+            if not np.isfinite(X_scaled).all():
+                raise InferencePredictionError("Scaler produced non-finite values.")
+
+            t0 = time.perf_counter()
+            try:
+                probs = self._model.predict_proba(X_scaled)
+                use_argmax = hasattr(self._model, "estimators_")
+                preds = None if use_argmax else self._model.predict(X_scaled)
+            except Exception as exc:
+                raise InferencePredictionError(f"Batch prediction failed: {exc}") from exc
+            total_latency_ms = (time.perf_counter() - t0) * 1000.0
+            per_item_latency_ms = total_latency_ms / len(batch)
+
+        if probs.ndim != 2:
+            raise InferencePredictionError("Model predict_proba returned unexpected dimensions.")
+        if probs.shape[0] != len(batch):
+            raise InferencePredictionError(f"Expected {len(batch)} probability rows, got {probs.shape[0]}.")
+        if probs.shape[1] != len(self._model.classes_):
+            raise InferencePredictionError(
+                f"Probability column count ({probs.shape[1]}) does not match model classes ({len(self._model.classes_)})."
+            )
+        if not np.isfinite(probs).all():
+            raise InferencePredictionError("Model produced non-finite probability values.")
+        if (probs < 0).any() or (probs > 1).any():
+            raise InferencePredictionError("Probabilities must be in the range [0, 1].")
+        row_sums = probs.sum(axis=1)
+        if not np.allclose(row_sums, 1.0, rtol=1e-6, atol=1e-8):
+            raise InferencePredictionError("Batch probabilities deviate from 1.0 sum.")
+
+        classes = list(self._model.classes_)
+        pred_indices = np.argmax(probs, axis=1)
+
+        results: List[PredictionResult] = []
+        for i in range(len(batch)):
+            prob_row = probs[i]
+            predicted_class = str(preds[i]) if preds is not None else str(classes[pred_indices[i]])
+            raw_probabilities = MappingProxyType({str(c): float(p) for c, p in zip(classes, prob_row)})
+            results.append(
+                PredictionResult(
+                    predicted_class=predicted_class,
+                    raw_probabilities=raw_probabilities,
+                    latency_ms=round(per_item_latency_ms, 4),
+                    model_name=self._model_name,
+                    model_version=self._model_version,
+                )
+            )
+
+        return results

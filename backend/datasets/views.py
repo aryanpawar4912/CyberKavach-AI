@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import pandas as pd
 from rest_framework import viewsets, status
@@ -75,15 +76,26 @@ class DatasetUploadView(APIView):
         if not file_obj:
             return Response({'error': 'No file uploaded.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if not file_obj.name.lower().endswith('.csv'):
+        safe_name = os.path.basename(file_obj.name or '').strip()
+        if not safe_name or safe_name in ('.', '..') or '\x00' in safe_name:
+            return Response({'error': 'Invalid filename.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not safe_name.lower().endswith('.csv'):
             return Response({'error': 'Only CSV files are permitted.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # File size validation (50 MB limit)
         if file_obj.size > 52428800:
             return Response({'error': 'File exceeds maximum size of 50 MB.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Reject binary/null-byte payloads before persisting
+        sample_chunk = file_obj.read(8192)
+        file_obj.seek(0)
+        if b'\x00' in sample_chunk:
+            return Response({'error': 'Uploaded CSV contains invalid null bytes.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        file_obj.name = safe_name
         dataset = Dataset.objects.create(
-            name=file_obj.name,
+            name=safe_name,
             file=file_obj,
             file_size_bytes=file_obj.size,
             status='processing',

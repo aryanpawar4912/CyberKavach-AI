@@ -1,4 +1,5 @@
 import csv
+import re
 
 from django.http import HttpResponse
 from django.utils import timezone
@@ -10,6 +11,23 @@ from datasets.models import Dataset
 from machine_learning.models import TrainedModel
 from dashboard.services import detection_activity, prediction_counts, threat_categories
 from dashboard.views import _filtered_detections
+
+
+_PURE_NUMBER_RE = re.compile(r'^-?\d+(?:\.\d+)?$')
+
+
+def csv_safe_cell(value):
+    """Neutralize CSV formula injection (CWE-1236) while preserving numeric values."""
+    if value is None:
+        return ''
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value
+    text = str(value)
+    if _PURE_NUMBER_RE.fullmatch(text.strip()):
+        return text
+    if text.startswith(('=', '+', '-', '@', '\t', '\r')):
+        return "'" + text
+    return text
 
 
 class ReportSummaryView(APIView):
@@ -68,11 +86,11 @@ class ReportExportView(APIView):
         for record in records.order_by('-timestamp')[:limit]:
             writer.writerow([
                 record.id,
-                record.prediction,
+                csv_safe_cell(record.prediction),
                 '' if record.confidence is None else f'{record.confidence:.4f}',
-                record.model_name,
-                record.source_ip or '',
-                record.destination_ip or '',
+                csv_safe_cell(record.model_name),
+                csv_safe_cell(record.source_ip or ''),
+                csv_safe_cell(record.destination_ip or ''),
                 record.timestamp.isoformat(),
             ])
         return response

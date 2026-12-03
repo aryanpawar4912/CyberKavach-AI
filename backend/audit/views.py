@@ -13,7 +13,16 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         qs = super().get_queryset()
         search = self.request.query_params.get('search')
         if search:
-            qs = qs.filter(
-                Q(actor__icontains=search) | Q(action__icontains=search)
-            )
+            term = search.strip()
+            if term:
+                qs = qs.filter(
+                    Q(actor__icontains=term)
+                    | Q(action__icontains=term)
+                    | Q(object_id__icontains=term)
+                )
+        outcome = self.request.query_params.get('outcome')
+        if outcome:
+            outcome_clean = outcome.strip().lower()
+            if outcome_clean in ('success', 'failure'):
+                qs = qs.filter(outcome=outcome_clean)
         return qs

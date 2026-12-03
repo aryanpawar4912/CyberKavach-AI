@@ -106,7 +106,11 @@ class MLApiIntegrationTests(TestCase):
         self.test_user = User.objects.create_user(
             username="ml_integration_test",
             password="TestPassword123!",
+            is_staff=True,
         )
+        if hasattr(self.test_user, "profile"):
+            self.test_user.profile.role = "administrator"
+            self.test_user.profile.save(update_fields=["role"])
 
         # Authenticate API requests
         self.api_client.force_authenticate(user=self.test_user)

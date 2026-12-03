@@ -69,10 +69,20 @@ class SecurityAlertViewSet(viewsets.ModelViewSet):
                 raise ValidationError({'status': 'Invalid status.'})
             qs = qs.filter(status=st)
 
-        # Search filter
+        # Search filter (prediction, source_ip, model_name, or numeric alert ID)
         search = self.request.query_params.get('search')
         if search:
-            qs = qs.filter(prediction__icontains=search.strip())
+            term = search.strip()
+            if term:
+                q_filter = (
+                    Q(prediction__icontains=term)
+                    | Q(source_ip__icontains=term)
+                    | Q(model_name__icontains=term)
+                )
+                clean_id = term.lstrip('#')
+                if clean_id.isdigit():
+                    q_filter |= Q(id=int(clean_id))
+                qs = qs.filter(q_filter)
 
         # Assignment filter: 'unassigned', 'me', or integer ID
         assigned = self.request.query_params.get('assigned_to')

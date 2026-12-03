@@ -17,6 +17,7 @@ Verifies:
 """
 
 import os
+import sys
 import threading
 import time
 import unittest
@@ -24,14 +25,24 @@ from unittest.mock import MagicMock, patch
 
 from scapy.all import IP, TCP, UDP, ICMP
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "backend.config.settings")
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
-from backend.machine_learning.inference_service import InferenceService
-from backend.network.capture.feature_extractor import BENCHMARK_8_FEATURES, FeatureExtractor
-from backend.network.capture.flow_snapshot import FlowSnapshot
-from backend.network.capture.flow_table import FlowNotFoundError, FlowRecord, FlowTable, _DetachedFlowSource
-from backend.network.capture.inference_queue import InferenceQueue, QueueClosedError
-from backend.network.capture.packet_capture import PacketCaptureEngine
+try:
+    from backend.machine_learning.inference_service import InferenceService
+    from backend.network.capture.feature_extractor import BENCHMARK_8_FEATURES, FeatureExtractor
+    from backend.network.capture.flow_snapshot import FlowSnapshot
+    from backend.network.capture.flow_table import FlowNotFoundError, FlowRecord, FlowTable, _DetachedFlowSource
+    from backend.network.capture.inference_queue import InferenceQueue, QueueClosedError
+    from backend.network.capture.packet_capture import PacketCaptureEngine
+    SNIFFER_PATCH_TARGET = "backend.network.capture.packet_capture.AsyncSniffer"
+except ModuleNotFoundError:
+    from machine_learning.inference_service import InferenceService
+    from network.capture.feature_extractor import BENCHMARK_8_FEATURES, FeatureExtractor
+    from network.capture.flow_snapshot import FlowSnapshot
+    from network.capture.flow_table import FlowNotFoundError, FlowRecord, FlowTable, _DetachedFlowSource
+    from network.capture.inference_queue import InferenceQueue, QueueClosedError
+    from network.capture.packet_capture import PacketCaptureEngine
+    SNIFFER_PATCH_TARGET = "network.capture.packet_capture.AsyncSniffer"
 
 
 class TestFlowFinalizationAndDispatch(unittest.TestCase):
@@ -392,9 +403,12 @@ class TestFlowFinalizationAndDispatch(unittest.TestCase):
         """Repeated PacketCaptureEngine start/stop cycles must not leak threads or leave orphan workers."""
         engine = PacketCaptureEngine(flow_table=self.flow_table, inference_queue=self.queue)
         mock_sniffer = MagicMock()
+        mock_sniffer.exception = None
+        mock_sniffer.thread.is_alive.return_value = False
+        mock_sniffer.running = False
 
         for cycle in range(5):
-            with patch("backend.network.capture.packet_capture.AsyncSniffer", return_value=mock_sniffer), \
+            with patch(SNIFFER_PATCH_TARGET, return_value=mock_sniffer), \
                  patch.object(engine, "resolve_interface", return_value="dummy_iface"):
                 engine.start()
                 self.assertTrue(engine._is_running)

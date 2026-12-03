@@ -7,7 +7,10 @@ import time
 import unittest
 from typing import List
 
-from backend.network.capture.flow_table import FlowRecord, FlowTable
+try:
+    from backend.network.capture.flow_table import FlowRecord, FlowTable
+except ModuleNotFoundError:
+    from network.capture.flow_table import FlowRecord, FlowTable
 
 
 class TestFlowTableHousekeeping(unittest.TestCase):

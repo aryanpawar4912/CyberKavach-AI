@@ -177,7 +177,7 @@ export default function UserManagement() {
   };
 
   return (
-    <div className="p-6 space-y-6 bg-[#070D0B] text-[#D8E2DC] min-h-screen font-sans">
+    <div className="space-y-6">
       {/* Header Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#1E2E28]">
         <div>

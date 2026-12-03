@@ -116,7 +116,11 @@ class SystemSecurityAndEdgeCasesTests(TestCase):
         self.test_user = User.objects.create_user(
             username="sec_tester",
             password="SecPassword123!",
+            is_staff=True,
         )
+        if hasattr(self.test_user, "profile"):
+            self.test_user.profile.role = "administrator"
+            self.test_user.profile.save(update_fields=["role"])
         self.api_client.force_authenticate(user=self.test_user)
 
     def test_unauthenticated_requests_denied_with_401(self):

@@ -14,6 +14,8 @@ class LiveDetectionAPITestCase(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.user = User.objects.create_user(username='analyst', password='ValidPassword123!')
+        self.user.profile.role = 'investigator'
+        self.user.profile.save()
         
         # Helper timestamp base
         self.now = timezone.now()

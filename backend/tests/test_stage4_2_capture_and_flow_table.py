@@ -10,13 +10,26 @@ import pandas as pd
 from django.test import SimpleTestCase
 from scapy.all import IP, IPv6, TCP, UDP, ICMP, Raw
 
-from backend.network.capture.flow_table import FlowRecord, FlowTable
-from backend.network.capture.feature_extractor import FeatureExtractor, BENCHMARK_8_FEATURES
-from backend.network.capture.packet_capture import (
-    PacketCaptureEngine,
-    PacketCaptureError,
-    CapturePermissionError,
-)
+import sys
+
+try:
+    from backend.network.capture.flow_table import FlowRecord, FlowTable
+    from backend.network.capture.feature_extractor import FeatureExtractor, BENCHMARK_8_FEATURES
+    from backend.network.capture.packet_capture import (
+        PacketCaptureEngine,
+        PacketCaptureError,
+        CapturePermissionError,
+    )
+    SNIFFER_PATCH_TARGET = 'backend.network.capture.packet_capture.AsyncSniffer'
+except ModuleNotFoundError:
+    from network.capture.flow_table import FlowRecord, FlowTable
+    from network.capture.feature_extractor import FeatureExtractor, BENCHMARK_8_FEATURES
+    from network.capture.packet_capture import (
+        PacketCaptureEngine,
+        PacketCaptureError,
+        CapturePermissionError,
+    )
+    SNIFFER_PATCH_TARGET = 'network.capture.packet_capture.AsyncSniffer'
 
 
 class FlowTableTests(SimpleTestCase):
@@ -386,25 +399,27 @@ class PacketCaptureEngineTests(SimpleTestCase):
         self.assertFalse(status['is_running'])
         self.assertEqual(status['packets_captured'], 0)
 
-    @patch('backend.network.capture.packet_capture.AsyncSniffer')
-    def test_mock_capture_lifecycle(self, mock_sniffer_cls):
+    def test_mock_capture_lifecycle(self):
         """Verify clean start and stop lifecycle with mocked AsyncSniffer."""
-        mock_sniffer_instance = MagicMock()
-        mock_sniffer_instance.exception = None
-        mock_sniffer_cls.return_value = mock_sniffer_instance
+        with patch(SNIFFER_PATCH_TARGET) as mock_sniffer_cls:
+            mock_sniffer_instance = MagicMock()
+            mock_sniffer_instance.exception = None
+            mock_sniffer_instance.thread.is_alive.return_value = False
+            mock_sniffer_instance.running = False
+            mock_sniffer_cls.return_value = mock_sniffer_instance
 
-        self.engine.start(interface='mock_eth0', bpf_filter='tcp')
-        self.assertTrue(self.engine._is_running)
-        self.assertEqual(self.engine.interface_used, 'mock_eth0')
-        mock_sniffer_instance.start.assert_called_once()
+            self.engine.start(interface='mock_eth0', bpf_filter='tcp')
+            self.assertTrue(self.engine._is_running)
+            self.assertEqual(self.engine.interface_used, 'mock_eth0')
+            mock_sniffer_instance.start.assert_called_once()
 
-        self.engine.stop()
-        self.assertFalse(self.engine._is_running)
-        mock_sniffer_instance.stop.assert_called_once()
+            self.engine.stop()
+            self.assertFalse(self.engine._is_running)
+            mock_sniffer_instance.stop.assert_called_once()
 
     def test_permission_error_handling(self):
         """When Npcap raises permission error, engine raises CapturePermissionError."""
-        with patch('backend.network.capture.packet_capture.AsyncSniffer') as mock_sniffer_cls:
+        with patch(SNIFFER_PATCH_TARGET) as mock_sniffer_cls:
             mock_sniffer_instance = MagicMock()
             # Simulate Npcap Admin-only mode exception
             mock_sniffer_instance.exception = OSError(

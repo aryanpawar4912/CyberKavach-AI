@@ -39,9 +39,14 @@ export default function SecurityAlerts() {
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
 
-  // Filters
-  const [severity, setSeverity] = useState('');
-  const [status, setStatus] = useState('');
+  // Filters (respect deep-link query params from Investigator Overview)
+  const initialQuery = new URLSearchParams(window.location.search);
+  const initialSev = SEVERITIES.includes(initialQuery.get('severity') || '') ? (initialQuery.get('severity') || '') : '';
+  const validStatusSet = new Set(STATUSES.map((s) => s.value));
+  const initialStatus = validStatusSet.has(initialQuery.get('status') || '') ? (initialQuery.get('status') || '') : '';
+
+  const [severity, setSeverity] = useState(initialSev);
+  const [status, setStatus] = useState(initialStatus);
   const [assignedTo, setAssignedTo] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);

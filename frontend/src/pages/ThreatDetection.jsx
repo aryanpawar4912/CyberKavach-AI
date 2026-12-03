@@ -7,7 +7,9 @@ import { LoadingState, EmptyState } from '../components/common/States';
 import { PredictionBadge } from '../components/common/Badges';
 import { datasetService } from '../services/datasetService';
 import { detectionService } from '../services/detectionService';
+import { modelService } from '../services/otherServices';
 import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
 
 const MODELS = [
   { id: 'random_forest', name: 'Random Forest', tag: 'Baseline Recommended' },
@@ -33,14 +35,33 @@ export default function ThreatDetection() {
   const [dragOver, setDragOver] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [trainedModelKeys, setTrainedModelKeys] = useState([]);
+  const [benchmarkAvailable, setBenchmarkAvailable] = useState(false);
   const pageSize = 15;
 
   const fileRef = useRef();
   const { addNotification } = useApp();
+  const { isAdmin } = useAuth();
 
   useEffect(() => {
     loadDatasets();
+    modelService.benchmarkStatus()
+      .then((res) => setBenchmarkAvailable(Boolean(res?.artifact_available)))
+      .catch(() => setBenchmarkAvailable(false));
   }, []);
+
+  useEffect(() => {
+    if (!selectedDatasetId) {
+      setTrainedModelKeys([]);
+      return;
+    }
+    modelService.metrics({ params: { dataset_id: selectedDatasetId } })
+      .then((res) => {
+        const list = res.results || res || [];
+        setTrainedModelKeys(list.filter((m) => m.artifact_available).map((m) => m.model_name));
+      })
+      .catch(() => setTrainedModelKeys([]));
+  }, [selectedDatasetId]);
 
   const loadDatasets = async () => {
     try {
@@ -141,6 +162,15 @@ export default function ThreatDetection() {
   // Export current predictions as CSV
   const handleExportCSV = () => {
     if (!results || !results.predictions) return;
+    const csvSafeCell = (val) => {
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        return `"${val}"`;
+      }
+      const s = val == null ? '' : String(val);
+      const isPureNumber = /^-?\d+(?:\.\d+)?$/.test(s.trim());
+      const safe = !isPureNumber && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const headers = ['#', 'Prediction', 'Confidence', 'Model', 'Source IP', 'Destination IP', 'Timestamp'];
     const rows = results.predictions.map((p, idx) => [
       idx + 1,
@@ -152,11 +182,12 @@ export default function ThreatDetection() {
       p.timestamp || 'N/A',
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const csvBody = [
+      headers.map(csvSafeCell).join(','),
+      ...rows.map((r) => r.map(csvSafeCell).join(',')),
+    ].join('\n');
 
-    const encodedUri = encodeURI(csvContent);
+    const encodedUri = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvBody);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
     link.setAttribute('download', `cyberkavach_predictions_${Date.now()}.csv`);
@@ -332,23 +363,40 @@ export default function ThreatDetection() {
             Choose Detection Algorithm
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {MODELS.map((m) => (
-              <div
-                key={m.id}
-                onClick={() => setSelectedModel(m.id)}
-                className={`p-3 rounded border cursor-pointer transition-all ${
-                  selectedModel === m.id
-                    ? 'border-accent-emerald bg-accent-glow shadow-glow-sm'
-                    : 'border-border bg-bg-card hover:border-accent-emerald/40'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-text-primary">{m.name}</span>
-                  {selectedModel === m.id && <CheckCircle size={13} className="text-accent-emerald" />}
+            {MODELS.map((m) => {
+              const isTrained = trainedModelKeys.includes(m.id);
+              const isBenchmarkReady = m.id === 'random_forest' && benchmarkAvailable;
+              const isSelectable = isAdmin || isTrained || isBenchmarkReady;
+              const availabilityText = isTrained
+                ? `${m.tag} · Trained`
+                : isBenchmarkReady
+                ? `${m.tag} · Benchmark Ready`
+                : isAdmin
+                ? m.tag
+                : 'Requires Admin Training';
+
+              return (
+                <div
+                  key={m.id}
+                  onClick={() => {
+                    if (isSelectable) setSelectedModel(m.id);
+                  }}
+                  className={`p-3 rounded border transition-all ${
+                    !isSelectable
+                      ? 'border-border/50 bg-bg-card/50 opacity-60 cursor-not-allowed'
+                      : selectedModel === m.id
+                      ? 'border-accent-emerald bg-accent-glow shadow-glow-sm cursor-pointer'
+                      : 'border-border bg-bg-card hover:border-accent-emerald/40 cursor-pointer'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-semibold text-text-primary">{m.name}</span>
+                    {selectedModel === m.id && <CheckCircle size={13} className="text-accent-emerald" />}
+                  </div>
+                  <div className="text-2xs text-text-muted font-mono">{availabilityText}</div>
                 </div>
-                <div className="text-2xs text-text-muted font-mono">{m.tag}</div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 

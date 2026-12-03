@@ -6,7 +6,6 @@ from unittest.mock import patch, MagicMock, call, ANY, ANY
 
 from django.core.management import call_command
 from django.test import override_settings
-
 # Helper to import the command module path for patching
 COMMAND_MODULE = 'network.management.commands.run_live_detection'
 

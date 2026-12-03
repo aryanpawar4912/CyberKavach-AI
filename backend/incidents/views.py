@@ -27,17 +27,28 @@ class IncidentViewSet(viewsets.ModelViewSet):
     def update(self, request, *args, **kwargs):
         incident = self.get_object()
         new_note = request.data.get('note')
-        if new_note:
-            notes = incident.notes or []
+        if new_note is not None:
+            if not isinstance(new_note, str) or not new_note.strip():
+                return Response(
+                    {'error': 'Note must be a non-empty string.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            notes = list(incident.notes or [])
             notes.append({
-                'text': new_note,
+                'text': new_note.strip(),
                 'author': request.user.username if request.user.is_authenticated else 'system',
                 'at': timezone.now().isoformat()
             })
             incident.notes = notes
 
         new_status = request.data.get('status')
-        if new_status:
+        if new_status is not None:
+            valid_statuses = dict(Incident.STATUS_CHOICES)
+            if new_status not in valid_statuses:
+                return Response(
+                    {'error': f"Invalid status '{new_status}'. Allowed: {sorted(valid_statuses.keys())}."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             incident.status = new_status
 
         incident.save()

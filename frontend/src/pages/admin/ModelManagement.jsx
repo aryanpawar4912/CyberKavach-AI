@@ -14,9 +14,11 @@ import {
   FileCheck,
 } from 'lucide-react';
 import { adminService } from '../../services/adminService';
+import { modelService } from '../../services/otherServices';
 
 export default function ModelManagement() {
   const [models, setModels] = useState([]);
+  const [benchmark, setBenchmark] = useState(null);
   const [datasets, setDatasets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -32,12 +34,14 @@ export default function ModelManagement() {
     setLoading(true);
     setError('');
     try {
-      const [modelRes, datasetRes] = await Promise.all([
+      const [modelRes, datasetRes, benchRes] = await Promise.all([
         adminService.getModels(),
         adminService.getDatasets({ status: 'ready' }),
+        modelService.benchmarkStatus().catch(() => null),
       ]);
       setModels(Array.isArray(modelRes) ? modelRes : modelRes.results || []);
       setDatasets(Array.isArray(datasetRes) ? datasetRes : datasetRes.results || []);
+      setBenchmark(benchRes);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to load machine learning models.');
     } finally {
@@ -102,18 +106,32 @@ export default function ModelManagement() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
           <div className="text-[11px] font-mono text-[#718279] uppercase tracking-wider mb-1">
-            Registered Models
+            Available Models
           </div>
-          <div className="text-2xl font-bold font-mono text-white">{models.length}</div>
-          <div className="text-[10px] text-[#A4B8AC] mt-1">Active Threat Classifiers</div>
+          <div className="text-2xl font-bold font-mono text-white">
+            {models.length + (benchmark?.artifact_available ? 1 : 0)}
+          </div>
+          <div className="text-[10px] text-[#A4B8AC] mt-1">
+            {models.length} Dataset-Trained · {benchmark?.artifact_available ? '1 Benchmark' : '0 Benchmark'}
+          </div>
         </div>
 
         <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
           <div className="text-[11px] font-mono text-[#718279] uppercase tracking-wider mb-1">
-            Avg Classification F1
+            Weighted F1-Score
           </div>
-          <div className="text-2xl font-bold font-mono text-[#19E6A0]">0.984</div>
-          <div className="text-[10px] text-[#A4B8AC] mt-1">Evaluated on Test Corpus</div>
+          <div className="text-2xl font-bold font-mono text-[#19E6A0]">
+            {(() => {
+              const f1s = models.map((m) => m.f1_score).filter((v) => typeof v === 'number');
+              if (f1s.length > 0) {
+                return (f1s.reduce((a, b) => a + b, 0) / f1s.length).toFixed(3);
+              }
+              return typeof benchmark?.f1_score === 'number' ? benchmark.f1_score.toFixed(3) : '—';
+            })()}
+          </div>
+          <div className="text-[10px] text-[#A4B8AC] mt-1">
+            {models.length > 0 ? 'Avg Held-Out Test Split' : 'Benchmark Validation Split'}
+          </div>
         </div>
 
         <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
@@ -121,17 +139,63 @@ export default function ModelManagement() {
             Primary Algorithm
           </div>
           <div className="text-xl font-bold font-mono text-white">Random Forest</div>
-          <div className="text-[10px] text-[#35C7B8] mt-1">Ensemble Decision Trees</div>
+          <div className="text-[10px] text-[#35C7B8] mt-1">
+            {benchmark?.artifact_available ? `v2_validated (${benchmark.target_classes?.length || 4} classes)` : 'Ensemble Decision Trees'}
+          </div>
         </div>
 
         <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
           <div className="text-[11px] font-mono text-[#718279] uppercase tracking-wider mb-1">
             Inference Pipeline
           </div>
-          <div className="text-xl font-bold font-mono text-[#19E6A0]">OPERATIONAL</div>
-          <div className="text-[10px] text-[#A4B8AC] mt-1">Real-Time Threat Classifier</div>
+          <div className={`text-xl font-bold font-mono ${benchmark?.artifact_available || models.length > 0 ? 'text-[#19E6A0]' : 'text-[#F5B942]'}`}>
+            {benchmark?.artifact_available || models.length > 0 ? 'OPERATIONAL' : 'UNAVAILABLE'}
+          </div>
+          <div className="text-[10px] text-[#A4B8AC] mt-1">SHA-256 Verified Classifier</div>
         </div>
       </div>
+
+      {/* Validated Benchmark Artifact Card (Distinct from Dataset-Trained Registry) */}
+      {benchmark?.artifact_available && (
+        <div className="p-5 rounded-xl bg-[#0E1512] border border-[#19E6A0]/30">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#1E2E28]">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-lg bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0]">
+                <FileCheck size={18} />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white font-display">
+                  {benchmark.display_name} — Pinned Benchmark Artifact
+                </h3>
+                <span className="text-[11px] font-mono text-[#718279]">
+                  Version {benchmark.model_version} · SHA-256: {benchmark.sha256?.slice(0, 16)}…
+                </span>
+              </div>
+            </div>
+            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0] font-bold">
+              BENCHMARK ARTIFACT · VERIFIED
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 text-xs font-mono">
+            <div>
+              <span className="text-[#718279] text-[10px] block">Validation Accuracy</span>
+              <span className="text-[#19E6A0] font-bold">{benchmark.accuracy != null ? `${(benchmark.accuracy * 100).toFixed(2)}%` : '—'}</span>
+            </div>
+            <div>
+              <span className="text-[#718279] text-[10px] block">Weighted F1</span>
+              <span className="text-white font-bold">{benchmark.f1_score != null ? `${(benchmark.f1_score * 100).toFixed(2)}%` : '—'}</span>
+            </div>
+            <div>
+              <span className="text-[#718279] text-[10px] block">Feature Schema</span>
+              <span className="text-white">{benchmark.features?.length || 8} Canonical Features</span>
+            </div>
+            <div>
+              <span className="text-[#718279] text-[10px] block">Target Classes</span>
+              <span className="text-[#35C7B8]">{(benchmark.target_classes || []).join(', ')}</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Model Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

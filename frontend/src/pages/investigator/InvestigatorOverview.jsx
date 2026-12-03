@@ -77,6 +77,18 @@ export default function InvestigatorOverview() {
         alertService.list({ page_size: 6 }),
       ]);
 
+    const failedEndpoints = [
+      statsResult.status === 'rejected' && 'alert statistics',
+      unassignedResult.status === 'rejected' && 'unassigned queue',
+      meResult.status === 'rejected' && 'assigned alerts',
+      incidentsResult.status === 'rejected' && 'incidents',
+      recentAlertsResult.status === 'rejected' && 'recent alerts',
+    ].filter(Boolean);
+
+    if (failedEndpoints.length > 0) {
+      setError(`Failed to load ${failedEndpoints.join(', ')} from the backend API. Displayed counts may be incomplete.`);
+    }
+
     // Parse statistics
     let totalCount = 0;
     let criticalCount = 0;

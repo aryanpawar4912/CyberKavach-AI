@@ -29,12 +29,19 @@ class TestFinalTestEvaluation(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.artifact_path = os.path.join(
-            "phase5_evaluation_workspace", "models", "random_forest_v2_validated_bb006b727697.joblib"
-        )
+        project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        candidates = [
+            os.path.join(project_root, "phase5_evaluation_workspace", "models", "random_forest_v2_validated_bb006b727697.joblib"),
+            os.path.join("phase5_evaluation_workspace", "models", "random_forest_v2_validated_bb006b727697.joblib"),
+            os.path.join("..", "phase5_evaluation_workspace", "models", "random_forest_v2_validated_bb006b727697.joblib"),
+        ]
+        cls.artifact_path = next((p for p in candidates if os.path.isfile(p)), candidates[0])
 
     def test_artifact_exists_and_hash_matches(self):
-        self.assertTrue(os.path.isfile(self.artifact_path))
+        self.assertTrue(
+            os.path.isfile(self.artifact_path),
+            f"Artifact not found at {self.artifact_path}. Checked candidates relative to project root."
+        )
         actual_sha = compute_file_sha256(self.artifact_path)
         self.assertEqual(actual_sha, EXPECTED_NEW_SHA256)
 

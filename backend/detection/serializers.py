@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import DetectionRecord, LiveDetection
+from .models import DetectionRecord, LiveDetection, CorrelationEvidenceRecord
 
 
 class DetectionRecordSerializer(serializers.ModelSerializer):
@@ -7,6 +7,12 @@ class DetectionRecordSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = DetectionRecord
+        fields = '__all__'
+
+
+class CorrelationEvidenceRecordSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CorrelationEvidenceRecord
         fields = '__all__'
 
 

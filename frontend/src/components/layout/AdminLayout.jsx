@@ -69,16 +69,16 @@ export default function AdminLayout() {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#070D0B] text-[#E7F0EA] font-sans selection:bg-[#19E6A0]/20 selection:text-[#19E6A0]">
+    <div className="soc-shell flex h-screen w-screen overflow-hidden bg-bg-primary text-text-primary font-sans selection:bg-accent-emerald/20 selection:text-accent-emerald">
       {/* Admin Sidebar */}
       <motion.aside
         animate={{ width: collapsed ? 64 : 240 }}
         transition={{ duration: 0.2, ease: 'easeInOut' }}
-        className="relative flex flex-col bg-[#0A100D] border-r border-[#1E2E28] flex-shrink-0 z-30 select-none"
+        className="relative flex flex-col bg-bg-secondary border-r border-border flex-shrink-0 z-30 select-none"
       >
         {/* Brand Bar */}
-        <div className="h-14 flex items-center px-3.5 border-b border-[#1E2E28] gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#0E1512] border border-[#19E6A0]/40 p-1 flex items-center justify-center shadow-[0_0_10px_rgba(25,230,160,0.3)] flex-shrink-0">
+        <div className="h-14 flex items-center px-3.5 border-b border-border gap-3">
+          <div className="w-8 h-8 rounded-lg bg-[#0A130F] border border-accent-emerald/40 p-1 flex items-center justify-center shadow-glow-sm flex-shrink-0">
             <img src="/cyberkavach-logo.jpg" alt="Logo" className="w-full h-full object-contain" />
           </div>
           <AnimatePresence>
@@ -91,10 +91,10 @@ export default function AdminLayout() {
                 className="flex flex-col min-w-0"
               >
                 <div className="flex items-center gap-1 leading-none">
-                  <span className="font-bold text-sm tracking-tight text-white font-display">CyberKavach</span>
-                  <span className="font-bold text-sm tracking-tight text-[#19E6A0] font-display">AI</span>
+                  <span className="font-bold text-sm tracking-tight text-text-primary font-display">CyberKavach</span>
+                  <span className="font-bold text-sm tracking-tight text-accent-emerald font-display">AI</span>
                 </div>
-                <span className="text-[10px] font-mono text-[#FF5D68] tracking-wider uppercase font-semibold mt-0.5">
+                <span className="text-[10px] font-mono text-status-critical tracking-wider uppercase font-semibold mt-0.5">
                   ADMIN CONSOLE
                 </span>
               </motion.div>
@@ -114,14 +114,14 @@ export default function AdminLayout() {
                 title={collapsed ? item.label : undefined}
                 className={`flex items-center gap-3 px-2.5 py-2 rounded-lg text-xs font-medium transition-all group no-underline ${
                   isActive
-                    ? 'bg-[#19E6A0]/10 text-[#19E6A0] border border-[#19E6A0]/30 shadow-[0_0_12px_rgba(25,230,160,0.15)] font-semibold'
-                    : 'text-[#A4B8AC] hover:text-white hover:bg-[#141E19] border border-transparent'
+                    ? 'bg-accent-emerald/15 text-accent-emerald border border-accent-emerald/30 shadow-sm font-semibold'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-bg-card/70 border border-transparent'
                 }`}
               >
                 <Icon
                   size={16}
                   className={`flex-shrink-0 ${
-                    isActive ? 'text-[#19E6A0]' : 'text-[#718279] group-hover:text-[#19E6A0] transition-colors'
+                    isActive ? 'text-accent-emerald' : 'text-text-muted group-hover:text-text-primary transition-colors'
                   }`}
                 />
                 {!collapsed && <span className="truncate">{item.label}</span>}
@@ -131,19 +131,19 @@ export default function AdminLayout() {
         </nav>
 
         {/* Bottom Section */}
-        <div className="p-2 border-t border-[#1E2E28] space-y-1">
+        <div className="p-2 border-t border-border space-y-1">
           <Link
             to="/"
             title="Switch to Standard SOC Workspace"
-            className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-[#718279] hover:text-[#35C7B8] hover:bg-[#141E19] transition-colors no-underline group"
+            className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-text-muted hover:text-accent-cyan hover:bg-bg-card/70 transition-colors no-underline group"
           >
-            <ExternalLink size={15} className="flex-shrink-0 text-[#718279] group-hover:text-[#35C7B8]" />
+            <ExternalLink size={15} className="flex-shrink-0 text-text-muted group-hover:text-accent-cyan" />
             {!collapsed && <span className="truncate">SOC Workspace</span>}
           </Link>
 
           <button
             onClick={() => setCollapsed(!collapsed)}
-            className="w-full flex items-center justify-center p-2 rounded-lg text-[#718279] hover:text-white hover:bg-[#141E19] transition-colors"
+            className="w-full flex items-center justify-center p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card/70 transition-colors"
             title={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
           >
             {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
@@ -152,14 +152,14 @@ export default function AdminLayout() {
       </motion.aside>
 
       {/* Main Administrative Viewport */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-[#070D0B]">
+      <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-bg-primary">
         {/* Topbar */}
-        <header className="h-14 bg-[#0A100D] border-b border-[#1E2E28] flex items-center justify-between px-4 sm:px-6 z-20 flex-shrink-0">
+        <header className="h-14 bg-bg-secondary border-b border-border flex items-center justify-between px-4 sm:px-6 z-20 flex-shrink-0">
           {/* Breadcrumbs */}
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-[#718279] font-mono uppercase tracking-wider">ADMIN PANEL</span>
-            <span className="text-[#1E2E28]">/</span>
-            <span className="text-white font-medium">{currentNav.label}</span>
+            <span className="text-text-muted font-mono uppercase tracking-wider text-2xs">ADMIN PANEL</span>
+            <span className="text-border">/</span>
+            <span className="text-text-primary font-semibold">{currentNav.label}</span>
           </div>
 
           {/* Right Action Cluster */}
@@ -168,32 +168,32 @@ export default function AdminLayout() {
             <div
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-mono ${
                 healthStatus === 'healthy'
-                  ? 'bg-[#19E6A0]/10 border-[#19E6A0]/30 text-[#19E6A0]'
-                  : 'bg-[#F5B942]/10 border-[#F5B942]/30 text-[#F5B942]'
+                  ? 'bg-status-safe-dim/60 border-status-safe/30 text-status-safe'
+                  : 'bg-status-warning-dim/60 border-status-warning/30 text-status-warning'
               }`}
             >
               {healthStatus === 'healthy' ? (
-                <CheckCircle2 size={12} className="text-[#19E6A0]" />
+                <CheckCircle2 size={12} className="text-status-safe" />
               ) : (
-                <AlertTriangle size={12} className="text-[#F5B942]" />
+                <AlertTriangle size={12} className="text-status-warning" />
               )}
               <span className="uppercase">{healthStatus}</span>
             </div>
 
             {/* Admin Role Pill */}
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FF5D68]/10 border border-[#FF5D68]/30 text-[#FF5D68] text-[11px] font-mono font-semibold">
+            <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-status-critical-dim border border-status-critical/30 text-status-critical text-[11px] font-mono font-semibold">
               <Shield size={11} />
               <span>SUPERUSER GOVERNANCE</span>
             </div>
 
             {/* User Info & Logout */}
-            <div className="flex items-center gap-2 pl-2 border-l border-[#1E2E28]">
-              <span className="text-xs font-mono text-[#A4B8AC] hidden md:inline">
+            <div className="flex items-center gap-2 pl-2 border-l border-border">
+              <span className="text-xs font-mono text-text-secondary hidden md:inline">
                 {user?.username}
               </span>
               <button
                 onClick={handleLogout}
-                className="p-1.5 text-[#718279] hover:text-[#FF5D68] hover:bg-[#141E19] rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 text-text-muted hover:text-status-critical hover:bg-bg-card/70 rounded-lg transition-colors cursor-pointer"
                 title="Sign Out"
               >
                 <LogOut size={15} />
@@ -203,7 +203,7 @@ export default function AdminLayout() {
         </header>
 
         {/* Content Body */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 bg-[#070D0B]">
+        <main className="soc-main-surface flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 bg-bg-primary text-text-primary">
           <Outlet />
         </main>
       </div>

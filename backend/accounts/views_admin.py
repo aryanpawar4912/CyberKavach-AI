@@ -113,8 +113,19 @@ class AdminUserToggleStatusView(APIView):
             return Response({'error': 'User not found.'}, status=status.HTTP_404_NOT_FOUND)
 
         reason = request.data.get('reason', 'Status toggled by administrator')
+        desired_active = request.data.get('is_active')
 
         try:
+            if desired_active is not None:
+                if isinstance(desired_active, bool):
+                    want_active = desired_active
+                else:
+                    want_active = str(desired_active).strip().lower() in ('true', '1', 't', 'yes')
+                if want_active == target_user.is_active:
+                    return Response({
+                        'message': f"User '{target_user.username}' is already {'active' if want_active else 'inactive'}.",
+                        'user': AdminUserSerializer(target_user).data,
+                    })
             if target_user.is_active:
                 deactivate_user(target_user, actor=request.user, reason=reason)
                 msg = f"User '{target_user.username}' deactivated and sessions revoked."
@@ -235,8 +246,21 @@ class AdminOverviewView(APIView):
         revoked_invitations = InvestigatorInvitation.objects.filter(status=InvitationStatus.REVOKED).count()
 
         available_datasets = Dataset.objects.filter(is_demo=False).count()
+        ready_datasets = Dataset.objects.filter(is_demo=False, status='ready').count()
         registered_models = TrainedModel.objects.exclude(dataset__is_demo=True).count()
-        recent_events = AuditLog.objects.order_by('-timestamp')[:8]
+
+        from machine_learning.inference_service import resolve_default_model_path
+        benchmark_path = resolve_default_model_path()
+        benchmark_ready = bool(benchmark_path and os.path.isfile(str(benchmark_path)))
+
+        from alerts.models import SecurityAlert
+        from incidents.models import Incident
+        non_demo_alerts = SecurityAlert.objects.exclude(detection_record__dataset__is_demo=True)
+        active_alerts_count = non_demo_alerts.filter(status__in=['new', 'investigating']).count()
+        critical_alerts_count = non_demo_alerts.filter(severity='critical', status__in=['new', 'investigating']).count()
+        open_incidents_count = Incident.objects.filter(is_demo=False, status__in=['open', 'investigating']).count()
+
+        recent_events = AuditLog.objects.filter(is_demo=False).order_by('-timestamp')[:8]
 
         # Daily registration trend (last 14 days)
         start_date = (now - timedelta(days=13)).date()
@@ -282,20 +306,22 @@ class AdminOverviewView(APIView):
             },
             'datasets': {
                 'total': available_datasets,
-                'ready': available_datasets,
+                'ready': ready_datasets,
             },
             'models': {
-                'total': registered_models,
-                'deployed': registered_models,
+                'total': registered_models + (1 if benchmark_ready else 0),
+                'deployed': registered_models + (1 if benchmark_ready else 0),
+                'trained_models': registered_models,
+                'benchmark_ready': benchmark_ready,
             },
             'health': {
                 'status': 'healthy',
                 'database_engine': connection.vendor,
             },
             'telemetry': {
-                'active_alerts': 0,
-                'critical_alerts': 0,
-                'open_incidents': 0,
+                'active_alerts': active_alerts_count,
+                'critical_alerts': critical_alerts_count,
+                'open_incidents': open_incidents_count,
                 'audit_events_24h': audit_24h,
             },
             'role_distribution': [
@@ -378,7 +404,7 @@ class AdminSystemHealthView(APIView):
         except Exception:
             dataset_storage_ok = False
 
-        # 3. Model artifacts on disk check
+        # 3. Model artifacts on disk check (TrainedModel rows + pinned benchmark artifact)
         models = TrainedModel.objects.exclude(dataset__is_demo=True).only('id', 'model_name', 'artifact_path', 'model_version')
         model_artifacts = []
         for m in models:
@@ -390,6 +416,22 @@ class AdminSystemHealthView(APIView):
                 'version': m.model_version,
                 'exists_on_disk': exists,
                 'file_size_bytes': size,
+                'source': 'trained_model',
+            })
+
+        from machine_learning.inference_service import PINNED_MODEL_SHA256, resolve_default_model_path
+        benchmark_path = str(resolve_default_model_path())
+        benchmark_exists = os.path.isfile(benchmark_path)
+        benchmark_size = os.path.getsize(benchmark_path) if benchmark_exists else 0
+        if benchmark_exists:
+            model_artifacts.append({
+                'id': 'benchmark-rf-v2',
+                'model_name': 'Random Forest (Validated Benchmark)',
+                'version': 'v2_validated',
+                'exists_on_disk': True,
+                'file_size_bytes': benchmark_size,
+                'sha256': PINNED_MODEL_SHA256,
+                'source': 'benchmark_artifact',
             })
 
         # 4. Email configuration (safe sanitization)

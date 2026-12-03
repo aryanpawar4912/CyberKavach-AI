@@ -192,9 +192,9 @@ export default function WelcomeTransition({ user, onComplete }) {
         </motion.div>
       </div>
 
-      {/* Bottom Telemetry Timestamp */}
+      {/* Bottom Status Indicator */}
       <div className="absolute bottom-6 font-mono text-[10px] text-[#4E665C]">
-        SEC_SESSION // ENCRYPTED HANDSHAKE ESTABLISHED
+        SESSION INITIALIZED // ACCESS AUTHORIZED
       </div>
     </motion.div>
   );

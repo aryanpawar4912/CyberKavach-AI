@@ -78,10 +78,14 @@ body,
   overflow: hidden;
 }
 
+html.auth-active,
+body.auth-active,
 html:has(.auth-fullscreen-root),
-body:has(.auth-fullscreen-root) {
+body:has(.auth-fullscreen-root),
+.auth-fullscreen-root {
   background-color: #070D0B !important;
   background-image: none !important;
+  background: #070D0B !important;
 }
 
 body {
@@ -278,16 +282,49 @@ h2 {
 }
 
 /* Keep legacy one-off color utilities in older pages on the shared paper palette. */
-[class~="bg-[#080D0B]"] { background-color: var(--bg-primary) !important; }
-[class~="bg-[#0A100D]"] { background-color: var(--bg-primary) !important; }
-[class~="bg-[#0C1410]"] { background-color: var(--bg-secondary) !important; }
-[class~="bg-[#0E1512]"] { background-color: var(--bg-secondary) !important; }
-[class~="bg-[#101714]"] { background-color: var(--bg-card) !important; }
-[class~="bg-[#141E19]"] { background-color: var(--bg-card) !important; }
-[class~="border-[#1E2E28]"] { border-color: var(--border) !important; }
-[class~="text-[#E7F0EA]"] { color: var(--text-primary) !important; }
-[class~="text-[#8D9C93]"] { color: var(--text-secondary) !important; }
-[class~="text-[#19E6A0]"] { color: var(--accent-emerald) !important; }
+.soc-shell [class~="bg-[#070D0B]"],
+.soc-shell[class~="bg-[#070D0B]"],
+.soc-shell [class~="bg-[#080D0B]"],
+.soc-shell[class~="bg-[#080D0B]"] { background-color: var(--bg-primary) !important; }
+
+.soc-shell [class~="bg-[#0A100D]"],
+.soc-shell [class~="bg-[#0C1410]"],
+.soc-shell [class~="bg-[#111A16]"] { background-color: var(--bg-secondary) !important; }
+
+.soc-shell [class~="bg-[#0E1512]"],
+.soc-shell [class~="bg-[#101714]"],
+.soc-shell [class~="bg-[#131E19]"],
+.soc-shell [class~="bg-[#141E19]"] { background-color: var(--bg-card) !important; }
+
+.soc-shell [class~="bg-[#16231E]"],
+.soc-shell [class~="bg-[#1E2E28]"] { background-color: var(--bg-elevated) !important; }
+
+.soc-shell [class~="border-[#1E2E28]"] { border-color: var(--border) !important; }
+
+.soc-shell [class~="text-[#E7F0EA]"],
+.soc-shell [class~="text-[#D8E2DC]"] { color: var(--text-primary) !important; }
+
+.soc-shell [class~="text-[#A4B8AC]"],
+.soc-shell [class~="text-[#8FA39A]"] { color: var(--text-secondary) !important; }
+
+.soc-shell [class~="text-[#718279]"],
+.soc-shell [class~="text-[#6B857B]"],
+.soc-shell [class~="text-[#4E665C]"] { color: var(--text-muted) !important; }
+
+.soc-shell [class~="text-[#19E6A0]"] { color: var(--accent-emerald) !important; }
+.soc-shell [class~="text-[#35C7B8]"] { color: var(--accent-cyan) !important; }
+
+/* Ensure text-white inside legacy dark cards remains legible on paper backgrounds */
+.soc-shell [class~="bg-[#0E1512]"] .text-white,
+.soc-shell [class~="bg-[#0A100D]"] .text-white,
+.soc-shell [class~="bg-[#101714]"] .text-white,
+.soc-shell [class~="bg-[#141E19]"] .text-white,
+.soc-shell [class~="bg-[#111A16]"] .text-white,
+.soc-shell [class~="bg-[#0E1512]"] .text-2xl.font-bold,
+.soc-shell .border-b > div > h1.text-white,
+.soc-shell .border-b h1.text-white {
+  color: var(--text-primary) !important;
+}
 
 .network-canvas {
   background:

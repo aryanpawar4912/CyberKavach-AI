@@ -6,6 +6,7 @@ from .views_monitor import (
     MonitorStopView,
     MonitorInterfacesView,
     MonitorFlowsView,
+    QueueObservabilityView,
 )
 
 urlpatterns = [
@@ -16,4 +17,5 @@ urlpatterns = [
     path('monitor/stop/', MonitorStopView.as_view(), name='monitor-stop'),
     path('monitor/interfaces/', MonitorInterfacesView.as_view(), name='monitor-interfaces'),
     path('monitor/flows/', MonitorFlowsView.as_view(), name='monitor-flows'),
+    path('monitor/queue-metrics/', QueueObservabilityView.as_view(), name='monitor-queue-metrics'),
 ]

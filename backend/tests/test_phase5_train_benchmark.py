@@ -37,13 +37,20 @@ class TestTrainBenchmark(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.canonical_artifact_path = os.path.join(
-            "backend", "trained_models", "random_forest_1.joblib"
-        )
+        project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        candidates = [
+            os.path.join(project_root, "backend", "trained_models", "random_forest_1.joblib"),
+            os.path.join("backend", "trained_models", "random_forest_1.joblib"),
+            os.path.join("trained_models", "random_forest_1.joblib"),
+        ]
+        cls.canonical_artifact_path = next((p for p in candidates if os.path.isfile(p)), candidates[0])
 
     def test_existing_artifact_remains_unchanged(self):
         """Verify that random_forest_1.joblib exists and its SHA-256 is unchanged."""
-        self.assertTrue(os.path.isfile(self.canonical_artifact_path))
+        self.assertTrue(
+            os.path.isfile(self.canonical_artifact_path),
+            f"Canonical artifact not found at {self.canonical_artifact_path}. Checked candidates relative to project root."
+        )
         actual_sha = compute_file_sha256(self.canonical_artifact_path)
         self.assertEqual(actual_sha, EXPECTED_ARTIFACT_SHA256)
 

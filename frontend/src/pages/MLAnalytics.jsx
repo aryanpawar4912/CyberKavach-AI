@@ -32,6 +32,7 @@ export default function MLAnalytics() {
   const [datasets, setDatasets] = useState([]);
   const [selectedDatasetId, setSelectedDatasetId] = useState('');
   const [metrics, setMetrics] = useState([]);
+  const [benchmarkStatus, setBenchmarkStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -46,7 +47,11 @@ export default function MLAnalytics() {
   async function fetchInitialData() {
     setLoading(true);
     try {
-      const dList = await datasetService.list();
+      const [dList, bStatus] = await Promise.all([
+        datasetService.list(),
+        modelService.benchmarkStatus().catch(() => null),
+      ]);
+      setBenchmarkStatus(bStatus);
       const readyDatasets = (dList.results || dList || []).filter((dataset) => dataset.status === 'ready');
       setDatasets(readyDatasets);
       const datasetId = selectedDatasetId || (readyDatasets.length ? String(readyDatasets[0].id) : '');
@@ -115,9 +120,10 @@ export default function MLAnalytics() {
   const datasetMetrics = metrics.filter((model) =>
     String(model.dataset) === String(selectedDatasetId)
   );
-  const rfModel = datasetMetrics.find((model) => model.model_name === 'random_forest');
+  const rfDatasetModel = datasetMetrics.find((model) => model.model_name === 'random_forest');
+  const rfModel = rfDatasetModel || (benchmarkStatus?.artifact_available ? benchmarkStatus : null);
   const rfEvaluationAvailable = rfModel?.evaluation_available === true;
-  const activeFeatureImportance = rfEvaluationAvailable ? (rfModel?.feature_importance || []) : [];
+  const activeFeatureImportance = rfModel?.feature_importance || [];
   const perClassRows = (rfModel?.target_classes || [])
     .map((label) => ({ label, ...(rfModel?.per_class_metrics?.[label] || {}) }));
 
@@ -189,7 +195,9 @@ export default function MLAnalytics() {
         ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {ALGORITHMS.map(({ key, label, type, desc }) => {
-            const m = datasetMetrics.find((x) => x.model_name === key) || null;
+            const datasetEntry = datasetMetrics.find((x) => x.model_name === key) || null;
+            const isBenchmarkFallback = !datasetEntry && key === 'random_forest' && benchmarkStatus?.artifact_available === true;
+            const m = datasetEntry || (isBenchmarkFallback ? benchmarkStatus : null);
             const evaluationAvailable = m?.evaluation_available === true;
             const artifactAvailable = m?.artifact_available === true;
             const isTraining = trainingModel === key;
@@ -201,7 +209,13 @@ export default function MLAnalytics() {
                     <span className="text-sm font-semibold text-text-primary">{label}</span>
                     <div className="flex items-center gap-1.5">
                       <StatusDot status={artifactAvailable ? 'operational' : 'unknown'} size="xs" />
-                      <span className="text-2xs text-text-muted font-mono">{artifactAvailable ? 'ARTIFACT AVAILABLE' : 'ARTIFACT UNAVAILABLE'}</span>
+                      <span className="text-2xs text-text-muted font-mono">
+                        {isBenchmarkFallback
+                          ? 'BENCHMARK AVAILABLE'
+                          : artifactAvailable
+                          ? 'ARTIFACT AVAILABLE'
+                          : 'ARTIFACT UNAVAILABLE'}
+                      </span>
                     </div>
                   </div>
                   <div className="text-2xs text-text-muted font-mono mb-3">{type} · {desc}</div>
@@ -219,10 +233,17 @@ export default function MLAnalytics() {
                       />
                       <div className="pt-1.5 mt-1 border-t border-border/50 text-[10px] text-text-muted font-mono flex justify-between">
                         <span>Classes: {m.target_classes?.length ?? 'N/A'}</span>
-                        <span>{m.evaluation_type === 'held_out_test' ? 'Held-out test' : 'N/A'}</span>
+                        <span>
+                          {m.evaluation_type === 'held_out_test'
+                            ? 'Held-out test'
+                            : m.evaluation_type === 'benchmark_validation'
+                            ? 'Benchmark validation'
+                            : 'N/A'}
+                        </span>
                       </div>
                       <div className="pt-1 text-[10px] text-text-muted">
-                        Dataset: {m.dataset_name || 'N/A'} · Version: {m.model_version || 'N/A'} · Evaluated: {m.evaluation_timestamp ? new Date(m.evaluation_timestamp).toLocaleString() : 'N/A'}
+                        Dataset: {m.dataset_name || 'N/A'} · Version: {m.model_version || 'N/A'}
+                        {m.evaluation_timestamp ? ` · Evaluated: ${new Date(m.evaluation_timestamp).toLocaleString()}` : ''}
                       </div>
                     </div>
                   ) : (
@@ -249,13 +270,17 @@ export default function MLAnalytics() {
                     ) : (
                       <>
                         <Play size={12} fill="currentColor" />
-                        <span>{m ? 'Re-Train Model' : 'Train Model'}</span>
+                        <span>{datasetEntry ? 'Re-Train Model' : 'Train Model'}</span>
                       </>
                     )}
                   </button>
                 ) : (
                   <div className="text-center py-2 px-2 rounded bg-bg-card border border-border/40 text-[10px] font-mono text-text-muted">
-                    Admin Clearance Required to Retrain
+                    {isBenchmarkFallback
+                      ? 'Validated Benchmark Ready · Admin Clearance to Retrain'
+                      : datasetEntry
+                      ? 'Admin Clearance Required to Retrain'
+                      : 'Admin Clearance Required to Train'}
                   </div>
                 )}
               </div>

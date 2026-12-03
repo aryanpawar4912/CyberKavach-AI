@@ -15,9 +15,11 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { adminService } from '../../services/adminService';
+import { networkService } from '../../services/otherServices';
 
 export default function SystemHealthDiagnostics() {
   const [health, setHealth] = useState(null);
+  const [queueMetrics, setQueueMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -26,8 +28,12 @@ export default function SystemHealthDiagnostics() {
     setLoading(true);
     setError('');
     try {
-      const res = await adminService.getSystemHealth();
+      const [res, qRes] = await Promise.all([
+        adminService.getSystemHealth(),
+        networkService.queueMetrics().catch(() => null),
+      ]);
       setHealth(res);
+      setQueueMetrics(qRes);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to retrieve platform diagnostic telemetry.');
     } finally {
@@ -301,6 +307,75 @@ export default function SystemHealthDiagnostics() {
               )}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Inference Queue & Pipeline Observability */}
+      <div className="p-5 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
+        <div className="flex items-center justify-between gap-4 mb-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-[#141E19] text-[#35C7B8]">
+              <Activity size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Inference Queue & Pipeline Observability
+              </h3>
+              <p className="text-xs text-[#718279]">
+                Live adaptive micro-batch queue depth, worker health, overload drops, and p95 latency.
+              </p>
+            </div>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded text-[10px] font-mono font-bold uppercase border ${
+              queueMetrics?.status === 'degraded'
+                ? 'bg-[#FF5D68]/10 text-[#FF5D68] border-[#FF5D68]/30'
+                : queueMetrics?.status === 'healthy'
+                ? 'bg-[#19E6A0]/10 text-[#19E6A0] border-[#19E6A0]/30'
+                : 'bg-[#141E19] text-[#A4B8AC] border-[#1E2E28]'
+            }`}
+          >
+            {queueMetrics?.status || 'unavailable'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 font-mono text-xs">
+          <div className="p-3 rounded-lg bg-[#080D0B] border border-[#1E2E28]">
+            <div className="text-[10px] text-[#718279] uppercase">Worker Health</div>
+            <div className="text-white font-semibold mt-1">{queueMetrics?.worker_health ?? '—'}</div>
+          </div>
+          <div className="p-3 rounded-lg bg-[#080D0B] border border-[#1E2E28]">
+            <div className="text-[10px] text-[#718279] uppercase">Queue Depth / Cap</div>
+            <div className="text-white font-semibold mt-1">
+              {queueMetrics?.queue_configured
+                ? `${queueMetrics.current_queue_depth ?? 0} / ${queueMetrics.queue_capacity}`
+                : 'Idle'}
+            </div>
+          </div>
+          <div className="p-3 rounded-lg bg-[#080D0B] border border-[#1E2E28]">
+            <div className="text-[10px] text-[#718279] uppercase">Processed</div>
+            <div className="text-[#19E6A0] font-semibold mt-1">{queueMetrics?.total_processed ?? '—'}</div>
+          </div>
+          <div className="p-3 rounded-lg bg-[#080D0B] border border-[#1E2E28]">
+            <div className="text-[10px] text-[#718279] uppercase">Rejected / Dropped</div>
+            <div className={`font-semibold mt-1 ${(queueMetrics?.total_rejected ?? 0) > 0 ? 'text-[#FF5D68]' : 'text-white'}`}>
+              {queueMetrics?.total_rejected ?? '—'}
+            </div>
+          </div>
+          <div className="p-3 rounded-lg bg-[#080D0B] border border-[#1E2E28]">
+            <div className="text-[10px] text-[#718279] uppercase">Retried / Failed</div>
+            <div className="text-white font-semibold mt-1">
+              {queueMetrics?.queue_configured
+                ? `${queueMetrics.total_retried ?? 0} / ${queueMetrics.total_failed ?? 0}`
+                : '—'}
+            </div>
+          </div>
+          <div className="p-3 rounded-lg bg-[#080D0B] border border-[#1E2E28]">
+            <div className="text-[10px] text-[#718279] uppercase">p95 Latency</div>
+            <div className="text-[#35C7B8] font-semibold mt-1">
+              {queueMetrics?.recent_p95_latency_ms != null ? `${queueMetrics.recent_p95_latency_ms} ms` : '—'}
+            </div>
+          </div>
         </div>
       </div>
     </div>

@@ -22,6 +22,7 @@ from audit.models import AuditLog
 
 
 class RegisterView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -55,6 +56,7 @@ class RegisterView(APIView):
 
 
 class LoginView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -64,7 +66,7 @@ class LoginView(APIView):
         if not username or not password:
             return Response({'detail': 'Both username and password are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        user = authenticate(username=username, password=password)
+        user = authenticate(request=request, username=username, password=password)
         if not user:
             AuditLog.objects.create(
                 actor=username or 'unknown',
@@ -93,9 +95,25 @@ class LoginView(APIView):
 
 
 class LogoutView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def post(self, request):
+        refresh_str = request.data.get('refresh')
+        if refresh_str:
+            try:
+                from rest_framework_simplejwt.tokens import RefreshToken
+                from django.contrib.auth import get_user_model
+                refresh_token = RefreshToken(refresh_str)
+                user_id = refresh_token.get('user_id')
+                if user_id:
+                    User = get_user_model()
+                    user = User.objects.filter(pk=user_id).first()
+                    if user and hasattr(user, 'profile'):
+                        user.profile.token_version += 1
+                        user.profile.save(update_fields=['token_version'])
+            except Exception:
+                pass
         return Response({'message': 'Logged out successfully.'})
 
 
@@ -107,6 +125,7 @@ class MeView(APIView):
 
 
 class InvitationVerifyView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def get(self, request):
@@ -127,6 +146,7 @@ class InvitationVerifyView(APIView):
 
 
 class InvitationAcceptView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -158,6 +178,7 @@ class InvitationAcceptView(APIView):
 
 
 class PasswordResetRequestView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -171,6 +192,7 @@ class PasswordResetRequestView(APIView):
 
 
 class PasswordResetConfirmView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def post(self, request):

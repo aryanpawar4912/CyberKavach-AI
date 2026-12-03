@@ -147,12 +147,40 @@ cd D:\Development\CyberKavachAI\backend
 if (-not (Test-Path .\venv\Scripts\Activate.ps1)) { py -m venv .\venv }
 .\venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python manage.py test tests
+python manage.py test detection.tests network.tests machine_learning.tests tests
+```
+
+Frontend checks:
+
+```powershell
+cd D:\Development\CyberKavachAI\frontend
+npm run lint
+npm run build
 ```
 
 ---
 
-## 5. Dataset Schema Recognition and Current Limits
+## 5. End-to-End Detection, SHAP, Correlation & Role-Based Workspaces
+
+CyberKavach AI connects the following pipeline:
+
+1. **Packet / Flow Ingestion & Feature Extraction:** `PacketCaptureEngine` (Scapy/Npcap with zero-payload stripping), `FlowTable` (canonical 5-tuple aggregation), and `FeatureExtractor` (8 canonical CICFlowMeter-V3 features) produce immutable `FlowSnapshot` records.
+2. **Adaptive Micro-Batch ML Inference:** `InferenceQueue` + `LiveInferenceWorker` + `InferenceService` evaluate the pinned SHA-256-verified Random Forest v2 model (`BENIGN`, `BruteForce`, `DDoS`, `PortScan`) using `argmax(predict_proba())` and vectorized `predict_batch()` with bounded persistence retries and structured drop accounting.
+3. **SHAP Explainability:** `shap_engine.py` computes on-demand `TreeExplainer` feature attributions for supported models and reports an honest unavailable state for unsupported models.
+4. **Temporal Threat Correlation & Alerting:** `ThreatCorrelationEngine` evaluates multi-flow windows (e.g., `K=5` flows within `60s`), persists `CorrelationEvidenceRecord` entries, and escalates `SecurityAlert` items to the Investigator Queue.
+5. **Role-Based Workspaces:**
+   - **Standard User (`standard_user`):** Dataset upload/validation, own detection history, SHAP explanations, reports, and profile management.
+   - **Investigator (`investigator`):** Investigation queue, alert claiming/triage, incident investigation, correlation evidence, SHAP explanations, and network/queue monitoring.
+   - **Administrator (`administrator`):** User & investigator invitation management, access control governance, dataset & model administration, system health & queue observability diagnostics, audit logs, and settings.
+
+### Academic Demonstration Workflow & Known Limitations
+- **Demonstration Input:** Use CSV dataset upload (`/datasets`) or the controlled Scapy injection / offline flow-replay scripts in `scratch/end_to_end_live_pipeline_test.py` (tagged honestly as `dataset_batch`, `flow_replay`, or `synthetic_lab_injection` with `provisional` provenance where not captured on a physical NIC).
+- **Windows Npcap Limitation:** Native live packet capture (`live_packet_capture`) requires Administrator privileges when Npcap is installed in "Admin-only Mode" (Win32 Error 5 `ERROR_ACCESS_DENIED` in unprivileged user space). Do not claim live NIC capture without elevated Npcap access.
+- **Response Scope:** Active firewall blocking is **not** executed automatically; response actions are simulated/advisory and require explicit human authorization with audit logging.
+
+---
+
+## 6. Dataset Schema Recognition and Current Limits
 
 The upload processor recognizes likely CICIDS2017, NSL-KDD, and UNSW-NB15
 files from column names and records dataset metadata. Model preprocessing

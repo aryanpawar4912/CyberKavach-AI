@@ -20,7 +20,7 @@ export default function CyberMatrixArt() {
   }, []);
 
   return (
-    <div className="relative w-full h-full min-h-[360px] lg:min-h-full bg-gradient-to-b from-[#091510] via-[#06100C] to-[#030806] flex items-center justify-center overflow-hidden p-6 sm:p-10 select-none flex-1">
+    <div className="relative w-full h-full min-h-[260px] sm:min-h-[340px] lg:min-h-full bg-gradient-to-b from-[#091510] via-[#06100C] to-[#030806] flex items-center justify-center overflow-hidden p-4 sm:p-8 lg:p-10 select-none flex-1">
       {/* Background radial matrix glow */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#19E6A0]/20 via-transparent to-transparent pointer-events-none" />
 
@@ -52,7 +52,7 @@ export default function CyberMatrixArt() {
       <div className="absolute w-96 h-96 rounded-full bg-[#19E6A0]/12 blur-[110px] pointer-events-none" />
 
       {/* Cyber Operative Vector Illustration */}
-      <div className="relative z-10 w-full max-w-[360px] sm:max-w-[420px] lg:max-w-[480px] flex flex-col items-center">
+      <div className="relative z-10 w-full max-w-[240px] sm:max-w-[340px] lg:max-w-[420px] xl:max-w-[460px] flex flex-col items-center">
         <svg
           viewBox="0 0 320 360"
           className="w-full h-auto drop-shadow-[0_0_28px_rgba(25,230,160,0.4)]"
@@ -176,13 +176,13 @@ export default function CyberMatrixArt() {
           </g>
         </svg>
 
-        {/* Telemetry Status Bar under operative */}
-        <div className="w-full mt-4 sm:mt-6 px-3.5 py-2 rounded-xl bg-[#0E1A15]/85 border border-[#19E6A0]/30 backdrop-blur-md flex items-center justify-between text-[11px] font-mono text-[#8FA39A]">
+        {/* Status Bar under operative */}
+        <div className="w-full mt-3 sm:mt-5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#0E1A15]/85 border border-[#19E6A0]/30 backdrop-blur-md flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-[#8FA39A]">
           <span className="flex items-center gap-1.5 text-[#19E6A0]">
-            <span className="w-2 h-2 rounded-full bg-[#19E6A0] animate-ping" />
-            OPERATOR LINK: SYNCHRONIZED
+            <span className="w-2 h-2 rounded-full bg-[#19E6A0] animate-pulse" />
+            OPERATOR ACCESS: READY
           </span>
-          <span className="text-[#35C7B8]">EAL4+ SECURE</span>
+          <span className="text-[#35C7B8]">SYSTEM STATUS: ONLINE</span>
         </div>
       </div>
     </div>
