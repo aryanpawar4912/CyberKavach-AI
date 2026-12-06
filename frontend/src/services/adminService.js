@@ -70,6 +70,46 @@ export const adminService = {
     const res = await api.post('/models/train/', data);
     return res.data;
   },
+
+  async getGovernanceModels() {
+    const res = await api.get('/model-governance/models/');
+    return res.data;
+  },
+
+  async getActiveDeployment() {
+    const res = await api.get('/model-governance/deployment/');
+    return res.data;
+  },
+
+  async getDeploymentHistory() {
+    const res = await api.get('/model-governance/history/');
+    return res.data;
+  },
+
+  async verifyGovernanceModel(id) {
+    const res = await api.post(`/model-governance/models/${id}/verify/`);
+    return res.data;
+  },
+
+  async approveGovernanceModel(id, payload = {}) {
+    const res = await api.post(`/model-governance/models/${id}/approve/`, payload);
+    return res.data;
+  },
+
+  async rejectGovernanceModel(id, payload) {
+    const res = await api.post(`/model-governance/models/${id}/reject/`, payload);
+    return res.data;
+  },
+
+  async activateGovernanceModel(id, payload = {}) {
+    const res = await api.post(`/model-governance/models/${id}/activate/`, payload);
+    return res.data;
+  },
+
+  async rollbackDeployment(payload) {
+    const res = await api.post('/model-governance/rollback/', payload);
+    return res.data;
+  },
 };
 
 export default adminService;

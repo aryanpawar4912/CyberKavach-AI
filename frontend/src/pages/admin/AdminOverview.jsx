@@ -28,6 +28,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { adminService } from '../../services/adminService';
+import ThreatResponsePanel from '../../components/response/ThreatResponsePanel';
 
 const ROLE_COLORS = {
   standard_user: '#35C7B8',
@@ -414,6 +415,8 @@ export default function AdminOverview() {
           </table>
         </div>
       </div>
+
+      <ThreatResponsePanel roleMode="administrator" />
     </div>
   );
 }

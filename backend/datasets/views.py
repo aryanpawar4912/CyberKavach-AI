@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 from rest_framework.parsers import MultiPartParser, FormParser
 from .models import Dataset
 from .serializers import DatasetSerializer
-from .adapters import detect_schema, find_label_column
+from .adapters import find_label_column, validate_and_adapt_dataset
 from accounts.models import UserRole
 
 class DatasetViewSet(viewsets.ModelViewSet):
@@ -80,8 +80,15 @@ class DatasetUploadView(APIView):
         if not safe_name or safe_name in ('.', '..') or '\x00' in safe_name:
             return Response({'error': 'Invalid filename.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if not safe_name.lower().endswith('.csv'):
-            return Response({'error': 'Only CSV files are permitted.'}, status=status.HTTP_400_BAD_REQUEST)
+        is_csv = safe_name.lower().endswith('.csv')
+        is_txt = safe_name.lower().endswith('.txt')
+        requested_type = (request.data.get('dataset_type') or '').strip().lower() or None
+        strict_schema = str(request.data.get('strict_schema', '')).strip().lower() in ('true', '1', 'yes')
+        target_mode = (request.data.get('target_mode') or 'attack_cat').strip().lower()
+        cicids_mode = (request.data.get('cicids_mode') or 'benchmark_8').strip().lower()
+
+        if not is_csv and not (is_txt and (requested_type in (None, 'nsl_kdd'))):
+            return Response({'error': 'Only CSV files (or NSL-KDD .txt files) are permitted.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # File size validation (50 MB limit)
         if file_obj.size > 52428800:
@@ -106,23 +113,56 @@ class DatasetUploadView(APIView):
             df = pd.read_csv(dataset.file.path)
             if df.empty or not len(df.columns):
                 raise ValueError('The CSV must include a header and at least one data row.')
-            dataset.rows = len(df)
-            dataset.columns = len(df.columns)
-            dataset.schema_type = detect_schema(df.columns)
-            dataset.features_list = [c.strip() for c in df.columns.tolist()]
 
-            missing_dict = df.isnull().sum().to_dict()
-            dataset.missing_values = {k: int(v) for k, v in missing_dict.items() if v > 0}
+            adapter_kwargs = {'strict_schema': strict_schema}
+            if requested_type == 'unsw_nb15':
+                adapter_kwargs['target_mode'] = target_mode
+            elif requested_type == 'cicids2017':
+                adapter_kwargs['mode'] = cicids_mode
 
-            label_col = find_label_column(df)
-            if label_col:
-                counts = df[label_col].dropna().astype(str).str.strip()
-                counts = counts[counts.ne('')].value_counts().to_dict()
-                dataset.label_distribution = {str(k): int(v) for k, v in counts.items()}
+            schema_type, extraction, validation_result = validate_and_adapt_dataset(
+                df,
+                dataset_type=requested_type,
+                **adapter_kwargs,
+            )
+
+            if is_txt and schema_type != 'nsl_kdd':
+                raise ValueError('Only CSV files (or valid NSL-KDD .txt files) are permitted.')
+
+            dataset.schema_type = schema_type
+            if extraction is not None:
+                dataset.rows = extraction.row_counts['output_rows']
+                dataset.columns = len(extraction.feature_columns) + (1 if extraction.target_column else 0)
+                dataset.features_list = list(extraction.feature_columns)
+                stats_df = extraction.features.copy()
+                if extraction.normalized_labels is not None and extraction.target_column:
+                    stats_df[extraction.target_column] = extraction.normalized_labels
+                missing_dict = stats_df.isnull().sum().to_dict()
+                dataset.missing_values = {k: int(v) for k, v in missing_dict.items() if v > 0}
+                if extraction.normalized_labels is not None:
+                    counts = extraction.normalized_labels.dropna().astype(str).value_counts().to_dict()
+                    dataset.label_distribution = {str(k): int(v) for k, v in counts.items()}
+                else:
+                    dataset.label_distribution = {}
+                summary_source = extraction.features
+            else:
+                dataset.rows = len(df)
+                dataset.columns = len(df.columns)
+                dataset.features_list = [c.strip() for c in df.columns.tolist()]
+
+                missing_dict = df.isnull().sum().to_dict()
+                dataset.missing_values = {k: int(v) for k, v in missing_dict.items() if v > 0}
+
+                label_col = find_label_column(df)
+                if label_col:
+                    counts = df[label_col].dropna().astype(str).str.strip()
+                    counts = counts[counts.ne('')].value_counts().to_dict()
+                    dataset.label_distribution = {str(k): int(v) for k, v in counts.items()}
+                summary_source = df
 
             summaries = {}
-            for column in df.select_dtypes(include=['number']).columns:
-                values = df[column].replace([np.inf, -np.inf], np.nan).dropna()
+            for column in summary_source.select_dtypes(include=['number']).columns:
+                values = summary_source[column].replace([np.inf, -np.inf], np.nan).dropna()
                 if values.empty:
                     continue
                 summaries[column] = {
@@ -136,7 +176,9 @@ class DatasetUploadView(APIView):
             dataset.status = 'ready'
             dataset.save()
 
-            return Response(DatasetSerializer(dataset).data, status=status.HTTP_201_CREATED)
+            payload = dict(DatasetSerializer(dataset).data)
+            payload['validation_result'] = validation_result
+            return Response(payload, status=status.HTTP_201_CREATED)
         except (
             pd.errors.EmptyDataError,
             pd.errors.ParserError,

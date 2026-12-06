@@ -3,6 +3,8 @@ import { RefreshCw, Clock, Radio } from 'lucide-react';
 
 export default function MonitoringHeader({
   systemStatus,
+  captureStatus,
+  queueMetrics,
   selectedWindow,
   timeWindows,
   onSelectWindow,
@@ -10,6 +12,20 @@ export default function MonitoringHeader({
   refreshing,
   onRefresh,
 }) {
+  const resolveCaptureLabel = () => {
+    if (!captureStatus) return 'METRICS UNAVAILABLE';
+    if (captureStatus.status === 'RUNNING') {
+      return captureStatus.capture_source === 'synthetic_lab'
+        ? 'SYNTHETIC LAB ACTIVE'
+        : 'NATIVE CAPTURE ACTIVE';
+    }
+    if (captureStatus.status === 'PERMISSION_REQUIRED') return 'PERMISSION REQUIRED';
+    if (captureStatus.status === 'DEVICE_UNAVAILABLE') return 'DEVICE UNAVAILABLE';
+    if (captureStatus.status === 'ERROR') return 'CAPTURE ERROR';
+    if (captureStatus.status === 'STOPPED') return 'STOPPED';
+    return captureStatus.status || 'STOPPED';
+  };
+  const captureLabel = resolveCaptureLabel();
   const statusMeta = {
     checking: { text: 'text-text-muted', badge: 'border-border bg-bg-secondary text-text-muted', dot: 'bg-text-muted' },
     operational: { text: 'text-status-safe', badge: 'border-status-safe/30 bg-status-safe-dim/60 text-status-safe', dot: 'bg-status-safe status-dot-live' },
@@ -32,8 +48,18 @@ export default function MonitoringHeader({
                 Live Network Threat Telemetry
               </h1>
               <span className="font-mono text-[10px] px-2 py-0.5 rounded border border-accent-emerald/30 bg-accent-emerald-dim/40 text-accent-emerald uppercase tracking-wider">
-                SOC-FEED-01
+                {captureLabel}
               </span>
+              {captureStatus?.interface && (
+                <span className="font-mono text-[10px] px-2 py-0.5 rounded border border-border bg-bg-card text-text-muted">
+                  IFACE: {captureStatus.interface}
+                </span>
+              )}
+              {queueMetrics?.queue_configured && (
+                <span className="font-mono text-[10px] px-2 py-0.5 rounded border border-border bg-bg-card text-text-muted">
+                  Q: {queueMetrics.current_queue_depth ?? 0}/{queueMetrics.queue_capacity ?? 5000} · DROP: {queueMetrics.total_rejected ?? 0}
+                </span>
+              )}
             </div>
             <p className="text-xs text-text-muted mt-0.5 font-sans">
               Real-time inference pipeline ingestion and automated model threat detection telemetry.

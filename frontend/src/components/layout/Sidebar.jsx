@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Activity,
   Network,
+  Shield,
   ShieldAlert,
   Bell,
   Microscope,

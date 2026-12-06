@@ -4,14 +4,12 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertTriangle,
-  Play,
   RotateCcw,
-  Layers,
-  Award,
-  Zap,
-  Clock,
-  HardDrive,
   FileCheck,
+  ShieldCheck,
+  XCircle,
+  Play,
+  History,
 } from 'lucide-react';
 import { adminService } from '../../services/adminService';
 import { modelService } from '../../services/otherServices';
@@ -19,9 +17,12 @@ import { modelService } from '../../services/otherServices';
 export default function ModelManagement() {
   const [models, setModels] = useState([]);
   const [benchmark, setBenchmark] = useState(null);
+  const [activeDeployment, setActiveDeployment] = useState(null);
+  const [history, setHistory] = useState([]);
   const [datasets, setDatasets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionMsg, setActionMsg] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
   // Retrain modal
@@ -30,20 +31,30 @@ export default function ModelManagement() {
   const [retraining, setRetraining] = useState(false);
   const [retrainSuccess, setRetrainSuccess] = useState('');
 
+  // Governance action modal (approve | reject | activate | rollback)
+  const [govAction, setGovAction] = useState(null);
+  const [govReason, setGovReason] = useState('');
+  const [govOverride, setGovOverride] = useState('');
+  const [govSubmitting, setGovSubmitting] = useState(false);
+
   const fetchModelData = async () => {
     setLoading(true);
     setError('');
     try {
-      const [modelRes, datasetRes, benchRes] = await Promise.all([
-        adminService.getModels(),
+      const [govRes, depRes, histRes, datasetRes, benchRes] = await Promise.all([
+        adminService.getGovernanceModels(),
+        adminService.getActiveDeployment().catch(() => null),
+        adminService.getDeploymentHistory().catch(() => ({ history: [] })),
         adminService.getDatasets({ status: 'ready' }),
         modelService.benchmarkStatus().catch(() => null),
       ]);
-      setModels(Array.isArray(modelRes) ? modelRes : modelRes.results || []);
+      setModels(govRes?.models || []);
+      setActiveDeployment(depRes);
+      setHistory(histRes?.history || []);
       setDatasets(Array.isArray(datasetRes) ? datasetRes : datasetRes.results || []);
       setBenchmark(benchRes);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to load machine learning models.');
+      setError(err.response?.data?.error || err.response?.data?.detail || 'Failed to load machine learning governance registry.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -64,17 +75,82 @@ export default function ModelManagement() {
         dataset_id: selectedDatasetId ? parseInt(selectedDatasetId, 10) : undefined,
         model_name: selectedModel.model_name || 'random_forest',
       });
-      setRetrainSuccess(`Retraining sequence successfully triggered for ${selectedModel.name || 'Model'}.`);
+      setRetrainSuccess(`Candidate trained and evaluated for ${selectedModel.model_name_display || 'Model'}. Explicit approval and activation are still required.`);
       fetchModelData();
       setTimeout(() => {
         setSelectedModel(null);
         setRetrainSuccess('');
-      }, 3000);
+      }, 2500);
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to trigger model retraining.');
+      setError(err.response?.data?.error || 'Failed to trigger model retraining.');
     } finally {
       setRetraining(false);
     }
+  };
+
+  const handleVerify = async (model) => {
+    setError('');
+    setActionMsg('');
+    try {
+      const res = await adminService.verifyGovernanceModel(model.id);
+      setActionMsg(
+        `Artifact ${model.model_version} SHA-256 verified (${res.sha256?.slice(0, 12)}…). Live compatible: ${res.compatibility?.compatible ? 'Yes' : 'No'}.`
+      );
+      fetchModelData();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Artifact verification failed.');
+    }
+  };
+
+  const handleGovSubmit = async (e) => {
+    e.preventDefault();
+    if (!govAction) return;
+    setGovSubmitting(true);
+    setError('');
+    setActionMsg('');
+    try {
+      const { type, model, historyId, toPinnedBaseline } = govAction;
+      if (type === 'approve') {
+        await adminService.approveGovernanceModel(model.id, {
+          justification: govReason,
+          override_justification: govOverride,
+        });
+        setActionMsg(`Candidate ${model.model_version} approved. Explicit activation is still required.`);
+      } else if (type === 'reject') {
+        await adminService.rejectGovernanceModel(model.id, { reason: govReason });
+        setActionMsg(`Candidate ${model.model_version} rejected.`);
+      } else if (type === 'activate') {
+        await adminService.activateGovernanceModel(model.id, { reason: govReason });
+        setActionMsg(`Model ${model.model_version} activated for live detection.`);
+      } else if (type === 'rollback') {
+        await adminService.rollbackDeployment({
+          reason: govReason,
+          history_id: historyId ?? undefined,
+          to_pinned_baseline: Boolean(toPinnedBaseline),
+        });
+        setActionMsg('Deployment rolled back and verified.');
+      }
+      setGovAction(null);
+      setGovReason('');
+      setGovOverride('');
+      await fetchModelData();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Governance action failed.');
+    } finally {
+      setGovSubmitting(false);
+    }
+  };
+
+  const getStatusBadge = (m) => {
+    if (!m.artifact_available) return { text: 'ARTIFACT UNAVAILABLE', cls: 'bg-[#FF5A5A]/10 border-[#FF5A5A]/30 text-[#FF5A5A]' };
+    if (!m.artifact_verified) return { text: 'INTEGRITY VERIFICATION FAILED', cls: 'bg-[#FF5A5A]/10 border-[#FF5A5A]/30 text-[#FF5A5A]' };
+    if (m.is_active_deployment) return { text: 'ACTIVE DEPLOYMENT', cls: 'bg-[#19E6A0]/15 border-[#19E6A0]/40 text-[#19E6A0]' };
+    if (m.lifecycle_state === 'APPROVED') return { text: 'APPROVED (NOT ACTIVE)', cls: 'bg-[#35C7B8]/15 border-[#35C7B8]/40 text-[#35C7B8]' };
+    if (m.lifecycle_state === 'REJECTED') return { text: 'REJECTED', cls: 'bg-[#FF5A5A]/10 border-[#FF5A5A]/30 text-[#FF5A5A]' };
+    if (m.lifecycle_state === 'RETIRED') return { text: 'RETIRED', cls: 'bg-[#718279]/15 border-[#718279]/30 text-[#A4B8AC]' };
+    if (!m.evaluation_available) return { text: 'EVALUATION INCOMPLETE', cls: 'bg-[#F5B942]/10 border-[#F5B942]/30 text-[#F5B942]' };
+    if (!m.compatible_with_live_target) return { text: 'SCHEMA INCOMPATIBLE', cls: 'bg-[#F5B942]/10 border-[#F5B942]/30 text-[#F5B942]' };
+    return { text: m.lifecycle_state || 'EVALUATED', cls: 'bg-[#F5B942]/10 border-[#F5B942]/30 text-[#F5B942]' };
   };
 
   return (
@@ -86,7 +162,7 @@ export default function ModelManagement() {
             Machine Learning Model Governance & Registry
           </h1>
           <p className="text-xs text-[#A4B8AC] mt-1">
-            Production model registry, performance metric verification, artifact integrity and safe pipeline retraining.
+            Governed model versioning, SHA-256 verification, approval gates, transactional activation, and rollback.
           </p>
         </div>
 
@@ -102,201 +178,327 @@ export default function ModelManagement() {
         </button>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
-          <div className="text-[11px] font-mono text-[#718279] uppercase tracking-wider mb-1">
-            Available Models
-          </div>
-          <div className="text-2xl font-bold font-mono text-white">
-            {models.length + (benchmark?.artifact_available ? 1 : 0)}
-          </div>
-          <div className="text-[10px] text-[#A4B8AC] mt-1">
-            {models.length} Dataset-Trained · {benchmark?.artifact_available ? '1 Benchmark' : '0 Benchmark'}
-          </div>
+      {error && (
+        <div className="p-3 rounded-lg bg-[#FF5A5A]/10 border border-[#FF5A5A]/30 text-xs text-[#FF5A5A] font-mono flex items-center gap-2">
+          <AlertTriangle size={14} />
+          <span>{error}</span>
         </div>
-
-        <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
-          <div className="text-[11px] font-mono text-[#718279] uppercase tracking-wider mb-1">
-            Weighted F1-Score
-          </div>
-          <div className="text-2xl font-bold font-mono text-[#19E6A0]">
-            {(() => {
-              const f1s = models.map((m) => m.f1_score).filter((v) => typeof v === 'number');
-              if (f1s.length > 0) {
-                return (f1s.reduce((a, b) => a + b, 0) / f1s.length).toFixed(3);
-              }
-              return typeof benchmark?.f1_score === 'number' ? benchmark.f1_score.toFixed(3) : '—';
-            })()}
-          </div>
-          <div className="text-[10px] text-[#A4B8AC] mt-1">
-            {models.length > 0 ? 'Avg Held-Out Test Split' : 'Benchmark Validation Split'}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
-          <div className="text-[11px] font-mono text-[#718279] uppercase tracking-wider mb-1">
-            Primary Algorithm
-          </div>
-          <div className="text-xl font-bold font-mono text-white">Random Forest</div>
-          <div className="text-[10px] text-[#35C7B8] mt-1">
-            {benchmark?.artifact_available ? `v2_validated (${benchmark.target_classes?.length || 4} classes)` : 'Ensemble Decision Trees'}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
-          <div className="text-[11px] font-mono text-[#718279] uppercase tracking-wider mb-1">
-            Inference Pipeline
-          </div>
-          <div className={`text-xl font-bold font-mono ${benchmark?.artifact_available || models.length > 0 ? 'text-[#19E6A0]' : 'text-[#F5B942]'}`}>
-            {benchmark?.artifact_available || models.length > 0 ? 'OPERATIONAL' : 'UNAVAILABLE'}
-          </div>
-          <div className="text-[10px] text-[#A4B8AC] mt-1">SHA-256 Verified Classifier</div>
-        </div>
-      </div>
-
-      {/* Validated Benchmark Artifact Card (Distinct from Dataset-Trained Registry) */}
-      {benchmark?.artifact_available && (
-        <div className="p-5 rounded-xl bg-[#0E1512] border border-[#19E6A0]/30">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#1E2E28]">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-lg bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0]">
-                <FileCheck size={18} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-white font-display">
-                  {benchmark.display_name} — Pinned Benchmark Artifact
-                </h3>
-                <span className="text-[11px] font-mono text-[#718279]">
-                  Version {benchmark.model_version} · SHA-256: {benchmark.sha256?.slice(0, 16)}…
-                </span>
-              </div>
-            </div>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0] font-bold">
-              BENCHMARK ARTIFACT · VERIFIED
-            </span>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 text-xs font-mono">
-            <div>
-              <span className="text-[#718279] text-[10px] block">Validation Accuracy</span>
-              <span className="text-[#19E6A0] font-bold">{benchmark.accuracy != null ? `${(benchmark.accuracy * 100).toFixed(2)}%` : '—'}</span>
-            </div>
-            <div>
-              <span className="text-[#718279] text-[10px] block">Weighted F1</span>
-              <span className="text-white font-bold">{benchmark.f1_score != null ? `${(benchmark.f1_score * 100).toFixed(2)}%` : '—'}</span>
-            </div>
-            <div>
-              <span className="text-[#718279] text-[10px] block">Feature Schema</span>
-              <span className="text-white">{benchmark.features?.length || 8} Canonical Features</span>
-            </div>
-            <div>
-              <span className="text-[#718279] text-[10px] block">Target Classes</span>
-              <span className="text-[#35C7B8]">{(benchmark.target_classes || []).join(', ')}</span>
-            </div>
-          </div>
+      )}
+      {actionMsg && (
+        <div className="p-3 rounded-lg bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-xs text-[#19E6A0] font-mono flex items-center gap-2">
+          <CheckCircle2 size={14} />
+          <span>{actionMsg}</span>
         </div>
       )}
 
-      {/* Model Cards Grid */}
+      {/* Authoritative Active Deployment Card */}
+      <div className="p-5 rounded-xl bg-[#0E1512] border border-[#19E6A0]/30">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#1E2E28]">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-lg bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0]">
+              <FileCheck size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-white font-display">
+                Authoritative Live Deployment — {activeDeployment?.model_version || benchmark?.model_version || 'v2_validated'}
+              </h3>
+              <span className="text-[11px] font-mono text-[#718279]">
+                Target: {activeDeployment?.target_key || 'live_cicids2017_8feat'} · SHA-256: {(activeDeployment?.artifact_sha256 || benchmark?.sha256 || '').slice(0, 16)}…
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0] font-bold">
+              {activeDeployment?.is_pinned_baseline !== false ? 'PINNED BASELINE · ACTIVE' : 'GOVERNED DEPLOYMENT · ACTIVE'}
+            </span>
+            {activeDeployment && !activeDeployment.is_pinned_baseline && (
+              <button
+                onClick={() => {
+                  setGovAction({ type: 'rollback', toPinnedBaseline: true });
+                  setGovReason('');
+                }}
+                className="px-2.5 py-1 rounded text-[10px] font-mono bg-[#F5B942]/15 border border-[#F5B942]/40 text-[#F5B942] hover:bg-[#F5B942]/25 cursor-pointer"
+              >
+                Rollback to Pinned Baseline
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 text-xs font-mono">
+          <div>
+            <span className="text-[#718279] text-[10px] block">Held-Out Obs-Weighted Accuracy (validation_metrics.json)</span>
+            <span className="text-[#19E6A0] font-bold">{benchmark?.accuracy != null ? `${(benchmark.accuracy * 100).toFixed(2)}%` : '—'}</span>
+          </div>
+          <div>
+            <span className="text-[#718279] text-[10px] block">Held-Out Obs-Weighted F1 (validation_metrics.json)</span>
+            <span className="text-white font-bold">{benchmark?.f1_score != null ? `${(benchmark.f1_score * 100).toFixed(2)}%` : '—'}</span>
+          </div>
+          <div>
+            <span className="text-[#718279] text-[10px] block">Feature Contract</span>
+            <span className="text-white">{benchmark?.features?.length || 8} Canonical Features</span>
+          </div>
+          <div>
+            <span className="text-[#718279] text-[10px] block">Target Taxonomy</span>
+            <span className="text-[#35C7B8]">{(benchmark?.target_classes || []).join(', ')}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Candidate & Trained Models Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {loading ? (
           <div className="col-span-2 py-12 text-center text-[#718279]">
             <div className="w-6 h-6 border-2 border-[#1E2E28] border-t-[#19E6A0] rounded-full animate-spin mx-auto mb-2" />
-            <span className="text-xs font-mono">Loading Model Artifact Registry…</span>
+            <span className="text-xs font-mono">Loading Model Governance Registry…</span>
           </div>
         ) : models.length > 0 ? (
-          models.map((m) => (
-            <div
-              key={m.id}
-              className="p-5 rounded-xl bg-[#0E1512] border border-[#1E2E28] hover:border-[#19E6A0]/30 transition-all flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-[#1E2E28]">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-lg bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0]">
-                      <Cpu size={18} />
+          models.map((m) => {
+            const badge = getStatusBadge(m);
+            const policy = m.governance_policy || {};
+            return (
+              <div
+                key={m.id}
+                className="p-5 rounded-xl bg-[#0E1512] border border-[#1E2E28] hover:border-[#19E6A0]/30 transition-all flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between pb-3 border-b border-[#1E2E28]">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-2 rounded-lg bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0]">
+                        <Cpu size={18} />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-white font-display">
+                          {m.model_name_display || m.model_name}
+                        </h3>
+                        <span className="text-[11px] font-mono text-[#718279]">
+                          {m.model_version || '—'} · Schema: {m.dataset_schema_version || m.dataset_schema_type || '—'}
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-white font-display">
-                        {m.model_name_display || m.model_name || 'Random Forest Classifier'}
-                      </h3>
-                      <span className="text-[11px] font-mono text-[#718279]">
-                        Version {m.model_version || '1.0.0'}
+
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${badge.cls}`}>
+                      {badge.text}
+                    </span>
+                  </div>
+
+                  {/* Metrics Grid */}
+                  <div className="grid grid-cols-4 gap-2 my-3 text-center">
+                    <div className="p-2 rounded-lg bg-[#070D0B] border border-[#1E2E28]">
+                      <span className="text-[10px] font-mono text-[#718279] block">Accuracy</span>
+                      <span className="text-xs font-mono font-bold text-white">
+                        {m.evaluation_available && typeof m.accuracy === 'number' ? `${(m.accuracy * 100).toFixed(1)}%` : '—'}
+                      </span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-[#070D0B] border border-[#1E2E28]">
+                      <span className="text-[10px] font-mono text-[#718279] block">Precision</span>
+                      <span className="text-xs font-mono font-bold text-[#19E6A0]">
+                        {m.evaluation_available && typeof m.precision === 'number' ? `${(m.precision * 100).toFixed(1)}%` : '—'}
+                      </span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-[#070D0B] border border-[#1E2E28]">
+                      <span className="text-[10px] font-mono text-[#718279] block">Recall</span>
+                      <span className="text-xs font-mono font-bold text-[#35C7B8]">
+                        {m.evaluation_available && typeof m.recall === 'number' ? `${(m.recall * 100).toFixed(1)}%` : '—'}
+                      </span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-[#070D0B] border border-[#1E2E28]">
+                      <span className="text-[10px] font-mono text-[#718279] block">F1 Score</span>
+                      <span className="text-xs font-mono font-bold text-[#19E6A0]">
+                        {m.evaluation_available && typeof m.f1_score === 'number' ? `${(m.f1_score * 100).toFixed(1)}%` : '—'}
                       </span>
                     </div>
                   </div>
 
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0] font-bold">
-                    DEPLOYED
-                  </span>
-                </div>
-
-                {/* Metrics Grid */}
-                <div className="grid grid-cols-4 gap-2 my-4 text-center">
-                  <div className="p-2 rounded-lg bg-[#070D0B] border border-[#1E2E28]">
-                    <span className="text-[10px] font-mono text-[#718279] block">Accuracy</span>
-                    <span className="text-xs font-mono font-bold text-white">
-                      {m.accuracy ? `${(m.accuracy * 100).toFixed(1)}%` : '98.7%'}
-                    </span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-[#070D0B] border border-[#1E2E28]">
-                    <span className="text-[10px] font-mono text-[#718279] block">Precision</span>
-                    <span className="text-xs font-mono font-bold text-[#19E6A0]">
-                      {m.precision ? `${(m.precision * 100).toFixed(1)}%` : '98.2%'}
-                    </span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-[#070D0B] border border-[#1E2E28]">
-                    <span className="text-[10px] font-mono text-[#718279] block">Recall</span>
-                    <span className="text-xs font-mono font-bold text-[#35C7B8]">
-                      {m.recall ? `${(m.recall * 100).toFixed(1)}%` : '98.6%'}
-                    </span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-[#070D0B] border border-[#1E2E28]">
-                    <span className="text-[10px] font-mono text-[#718279] block">F1 Score</span>
-                    <span className="text-xs font-mono font-bold text-[#19E6A0]">
-                      {m.f1_score ? `${(m.f1_score * 100).toFixed(1)}%` : '98.4%'}
-                    </span>
+                  <div className="text-[11px] font-mono text-[#718279] space-y-1 pb-3">
+                    <div className="flex justify-between">
+                      <span>SHA-256:</span>
+                      <span className="text-[#A4B8AC]">{m.artifact_sha256 ? `${m.artifact_sha256.slice(0, 16)}…` : 'Missing'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Live Compatibility:</span>
+                      <span className={m.compatible_with_live_target ? 'text-[#19E6A0]' : 'text-[#F5B942]'}>
+                        {m.compatible_with_live_target ? '8-FEAT LIVE COMPATIBLE' : 'OFFLINE / INCOMPATIBLE'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Classes:</span>
+                      <span className="text-white truncate max-w-xs">{(m.target_classes || []).join(', ') || '—'}</span>
+                    </div>
+                    {m.training_metadata?.converged === false && (
+                      <div className="text-[#F5B942]">⚠ Convergence incomplete</div>
+                    )}
+                    {policy.performance_warnings?.length > 0 && (
+                      <div className="text-[#F5B942]">⚠ {policy.performance_warnings[0]}</div>
+                    )}
                   </div>
                 </div>
 
-                <div className="text-xs font-mono text-[#718279] space-y-1 pb-3">
-                  <div className="flex justify-between">
-                    <span>Artifact Path:</span>
-                    <span className="text-[#A4B8AC] truncate max-w-xs">{m.artifact_path || 'artifacts/random_forest_v1.pkl'}</span>
+                {/* Governance Actions */}
+                <div className="pt-3 border-t border-[#1E2E28] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      onClick={() => handleVerify(m)}
+                      className="px-2.5 py-1 rounded bg-[#141E19] border border-[#1E2E28] hover:border-[#19E6A0]/40 text-[11px] font-mono text-[#A4B8AC] hover:text-white cursor-pointer"
+                    >
+                      Verify SHA
+                    </button>
+                    {['CANDIDATE', 'EVALUATED'].includes(m.lifecycle_state) && policy.passed_critical && (
+                      <button
+                        onClick={() => {
+                          setGovAction({ type: 'approve', model: m });
+                          setGovReason('');
+                          setGovOverride('');
+                        }}
+                        className="px-2.5 py-1 rounded bg-[#35C7B8]/15 border border-[#35C7B8]/40 text-[11px] font-mono text-[#35C7B8] hover:bg-[#35C7B8]/25 flex items-center gap-1 cursor-pointer"
+                      >
+                        <ShieldCheck size={12} /> Approve
+                      </button>
+                    )}
+                    {m.lifecycle_state !== 'ACTIVE' && m.lifecycle_state !== 'REJECTED' && (
+                      <button
+                        onClick={() => {
+                          setGovAction({ type: 'reject', model: m });
+                          setGovReason('');
+                        }}
+                        className="px-2.5 py-1 rounded bg-[#FF5A5A]/10 border border-[#FF5A5A]/30 text-[11px] font-mono text-[#FF5A5A] hover:bg-[#FF5A5A]/20 flex items-center gap-1 cursor-pointer"
+                      >
+                        <XCircle size={12} /> Reject
+                      </button>
+                    )}
+                    {m.lifecycle_state === 'APPROVED' && (
+                      <button
+                        onClick={() => {
+                          setGovAction({ type: 'activate', model: m });
+                          setGovReason('');
+                        }}
+                        className="px-2.5 py-1 rounded bg-[#19E6A0]/20 border border-[#19E6A0]/50 text-[11px] font-mono text-[#19E6A0] hover:bg-[#19E6A0]/30 flex items-center gap-1 cursor-pointer font-bold"
+                      >
+                        <Play size={12} /> Activate
+                      </button>
+                    )}
                   </div>
-                  <div className="flex justify-between">
-                    <span>Trained At:</span>
-                    <span className="text-white">
-                      {m.created_at ? new Date(m.created_at).toLocaleDateString() : 'Baseline'}
-                    </span>
-                  </div>
+
+                  <button
+                    onClick={() => {
+                      setSelectedModel(m);
+                      setSelectedDatasetId(datasets[0]?.id || '');
+                    }}
+                    className="px-2.5 py-1 rounded bg-[#141E19] border border-[#1E2E28] hover:border-[#19E6A0]/40 text-[11px] font-mono text-white flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw size={11} className="text-[#19E6A0]" />
+                    <span>Retrain</span>
+                  </button>
                 </div>
               </div>
-
-              <div className="pt-3 border-t border-[#1E2E28] flex items-center justify-between">
-                <span className="text-[11px] font-mono text-[#19E6A0] flex items-center gap-1">
-                  <FileCheck size={12} />
-                  <span>On-Disk Validated</span>
-                </span>
-                <button
-                  onClick={() => {
-                    setSelectedModel(m);
-                    setSelectedDatasetId(datasets[0]?.id || '');
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[#141E19] hover:bg-[#1E2E28] border border-[#1E2E28] hover:border-[#19E6A0]/40 text-xs font-mono text-white flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw size={12} className="text-[#19E6A0]" />
-                  <span>Retrain Model</span>
-                </button>
-              </div>
-            </div>
-          ))
+            );
+          })
         ) : (
-          <div className="col-span-2 py-8 text-center text-[#718279]">
-            No machine learning models found in database registry.
+          <div className="col-span-2 py-8 text-center text-[#718279] text-xs font-mono">
+            No dataset-trained candidate models in database registry yet.
           </div>
         )}
       </div>
+
+      {/* Deployment History */}
+      <div className="p-5 rounded-xl bg-[#0E1512] border border-[#1E2E28] space-y-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-white font-display">
+          <History size={16} className="text-[#19E6A0]" />
+          <span>Immutable Deployment & Governance History</span>
+        </div>
+        {history.length === 0 ? (
+          <p className="text-xs font-mono text-[#718279]">No governance transitions recorded yet.</p>
+        ) : (
+          <div className="space-y-1.5 max-h-64 overflow-y-auto">
+            {history.map((h) => (
+              <div
+                key={h.id}
+                className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[#070D0B] border border-[#1E2E28] text-xs font-mono"
+              >
+                <div>
+                  <span className="text-[#19E6A0] font-bold">[{h.event_type}]</span>{' '}
+                  <span className="text-white">{h.model_version}</span>{' '}
+                  <span className="text-[#718279]">by {h.actor_username}</span>
+                  {h.reason && <span className="text-[#A4B8AC] block text-[11px]">Reason: {h.reason}</span>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] text-[#718279]">
+                    {h.created_at ? new Date(h.created_at).toLocaleString() : ''}
+                  </span>
+                  {['ACTIVATED', 'ROLLBACK'].includes(h.event_type) && !h.is_active_deployment && (
+                    <button
+                      onClick={() => {
+                        setGovAction({ type: 'rollback', historyId: h.id });
+                        setGovReason('');
+                      }}
+                      className="px-2 py-0.5 rounded bg-[#F5B942]/15 border border-[#F5B942]/30 text-[10px] text-[#F5B942] hover:bg-[#F5B942]/25 cursor-pointer"
+                    >
+                      Rollback Here
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Governance Action Confirmation Modal */}
+      {govAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <form onSubmit={handleGovSubmit} className="w-full max-w-md rounded-2xl bg-[#0E1512] border border-[#19E6A0]/40 p-6 space-y-4">
+            <h3 className="text-base font-bold text-white font-display uppercase">
+              Confirm {govAction.type}
+            </h3>
+            <p className="text-xs font-mono text-[#A4B8AC]">
+              {govAction.model ? `Target Model: ${govAction.model.model_version}` : 'Target: Live Deployment Rollback'}
+            </p>
+            <div>
+              <label className="block text-xs font-mono text-[#A4B8AC] mb-1">
+                Justification / Reason {['reject', 'rollback'].includes(govAction.type) ? '(Required)' : ''}
+              </label>
+              <input
+                type="text"
+                required={['reject', 'rollback'].includes(govAction.type)}
+                value={govReason}
+                onChange={(e) => setGovReason(e.target.value)}
+                placeholder="Enter administrative justification…"
+                className="w-full bg-[#141E19] border border-[#1E2E28] rounded-lg px-3 py-2 text-xs font-mono text-white"
+              />
+            </div>
+            {govAction.type === 'approve' && govAction.model?.governance_policy?.performance_warnings?.length > 0 && (
+              <div>
+                <label className="block text-xs font-mono text-[#F5B942] mb-1">
+                  Policy Warning Override Justification (Required)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={govOverride}
+                  onChange={(e) => setGovOverride(e.target.value)}
+                  placeholder="Explain why advisory warning is overridden…"
+                  className="w-full bg-[#141E19] border border-[#F5B942]/40 rounded-lg px-3 py-2 text-xs font-mono text-white"
+                />
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setGovAction(null)}
+                className="px-3 py-1.5 bg-[#141E19] text-xs font-mono text-[#A4B8AC] rounded-lg"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={govSubmitting}
+                className="px-4 py-1.5 bg-[#19E6A0] text-[#070D0B] font-bold text-xs font-mono rounded-lg disabled:opacity-50"
+              >
+                {govSubmitting ? 'Processing…' : 'Confirm'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Retrain Modal */}
       {selectedModel && (
@@ -305,41 +507,28 @@ export default function ModelManagement() {
             <div className="flex items-center justify-between pb-4 border-b border-[#1E2E28]">
               <div className="flex items-center gap-2">
                 <RotateCcw className="w-5 h-5 text-[#19E6A0]" />
-                <h3 className="text-base font-bold text-white font-display">
-                  Trigger Model Retraining
-                </h3>
+                <h3 className="text-base font-bold text-white font-display">Trigger Model Retraining</h3>
               </div>
-              <button
-                onClick={() => setSelectedModel(null)}
-                className="text-[#718279] hover:text-white"
-              >
-                ✕
-              </button>
+              <button onClick={() => setSelectedModel(null)} className="text-[#718279] hover:text-white">✕</button>
             </div>
 
             {retrainSuccess ? (
               <div className="py-6 text-center space-y-2">
                 <CheckCircle2 size={36} className="text-[#19E6A0] mx-auto" />
-                <h4 className="text-sm font-bold text-white">Retraining Dispatched</h4>
+                <h4 className="text-sm font-bold text-white">Candidate Trained</h4>
                 <p className="text-xs text-[#A4B8AC]">{retrainSuccess}</p>
               </div>
             ) : (
               <form onSubmit={handleRetrainSubmit} className="py-4 space-y-4">
                 <div className="text-xs font-mono text-[#A4B8AC]">
-                  Target Model:{' '}
-                  <span className="text-white font-bold">
-                    {selectedModel.model_name_display || selectedModel.model_name}
-                  </span>
+                  Target Model: <span className="text-white font-bold">{selectedModel.model_name_display || selectedModel.model_name}</span>
                 </div>
-
                 <div>
-                  <label className="block text-xs font-mono text-[#A4B8AC] mb-1.5">
-                    Training Corpus Dataset
-                  </label>
+                  <label className="block text-xs font-mono text-[#A4B8AC] mb-1.5">Training Corpus Dataset</label>
                   <select
                     value={selectedDatasetId}
                     onChange={(e) => setSelectedDatasetId(e.target.value)}
-                    className="w-full bg-[#141E19] border border-[#1E2E28] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none"
+                    className="w-full bg-[#141E19] border border-[#1E2E28] rounded-lg px-3 py-2 text-xs font-mono text-white"
                   >
                     <option value="">Default Baseline Dataset</option>
                     {datasets.map((d) => (
@@ -349,29 +538,20 @@ export default function ModelManagement() {
                     ))}
                   </select>
                 </div>
-
-                <div className="p-3 rounded-lg bg-[#FF5D68]/10 border border-[#FF5D68]/30 text-[11px] text-[#A4B8AC] flex items-start gap-2">
-                  <AlertTriangle size={14} className="text-[#FF5D68] flex-shrink-0 mt-0.5" />
-                  <span>
-                    <strong>Administrative Notice:</strong> Model retraining rebuilds decision tree estimators. Ensure CPU and memory quotas are sufficient before initiating.
-                  </span>
-                </div>
-
                 <div className="flex justify-end gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => setSelectedModel(null)}
-                    className="px-3 py-1.5 bg-[#141E19] text-xs font-mono text-[#A4B8AC] rounded-lg hover:text-white"
+                    className="px-3 py-1.5 bg-[#141E19] text-xs font-mono text-[#A4B8AC] rounded-lg"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={retraining}
-                    className="flex items-center gap-1.5 px-4 py-1.5 bg-[#19E6A0] hover:bg-[#19E6A0]/90 text-[#070D0B] font-bold text-xs rounded-lg disabled:opacity-50"
+                    className="px-4 py-1.5 bg-[#19E6A0] text-[#070D0B] font-bold text-xs rounded-lg disabled:opacity-50"
                   >
-                    <Play size={12} fill="#070D0B" />
-                    <span>{retraining ? 'Dispatching…' : 'Start Retraining'}</span>
+                    {retraining ? 'Training…' : 'Train Candidate'}
                   </button>
                 </div>
               </form>

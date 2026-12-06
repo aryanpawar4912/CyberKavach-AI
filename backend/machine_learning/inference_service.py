@@ -116,9 +116,12 @@ class InferenceService:
 
         self._model: Optional[Any] = None
         self._scaler: Optional[Any] = None
+        self._preprocessor: Optional[Any] = None
         self._model_name: str = "unknown"
         self._model_version: str = "unknown"
         self._is_loaded: bool = False
+        self._loaded_mtime_ns: Optional[int] = None
+        self._loaded_size: Optional[int] = None
 
         self._init_lock = threading.Lock()
         self._prediction_lock = threading.Lock()
@@ -142,6 +145,43 @@ class InferenceService:
         with cls._singleton_lock:
             cls._instance = None
 
+    @classmethod
+    def refresh_from_active_deployment(
+        cls,
+        artifact_path: Optional[Union[str, Path]] = None,
+        expected_sha256: Optional[str] = None,
+    ) -> "InferenceService":
+        """Explicitly refresh the singleton InferenceService after an activation or rollback."""
+        with cls._singleton_lock:
+            if artifact_path is None or expected_sha256 is None:
+                from .governance_service import resolve_active_deployment
+                dep = resolve_active_deployment()
+                artifact_path = dep["artifact_path"]
+                expected_sha256 = dep["artifact_sha256"]
+            inst = cls(artifact_path=artifact_path, expected_sha256=expected_sha256)
+            inst.ensure_loaded()
+            cls._instance = inst
+            return inst
+
+    @classmethod
+    def create_session_snapshot(cls) -> "InferenceService":
+        """Create an immutable, verified InferenceService snapshot for a capture session."""
+        try:
+            from .governance_service import resolve_active_deployment
+            dep = resolve_active_deployment()
+            inst = cls(
+                artifact_path=dep["artifact_path"],
+                expected_sha256=dep["artifact_sha256"],
+            )
+            inst.ensure_loaded()
+            return inst
+        except InferenceIntegrityError:
+            raise
+        except Exception:
+            inst = cls.get_instance()
+            inst.ensure_loaded()
+            return inst
+
     @property
     def is_loaded(self) -> bool:
         """Return True if model and scaler are currently loaded and cached in memory."""
@@ -160,25 +200,65 @@ class InferenceService:
         return self._artifact_path
 
     def ensure_loaded(self) -> None:
-        """Ensure the model artifact is loaded and verified. Thread-safe and idempotent."""
+        """Ensure the model artifact is loaded, verified, and unmodified on disk."""
         if not self._is_loaded:
             with self._init_lock:
                 if not self._is_loaded:
                     self._load_model()
+            return
+
+        # Verify cached artifact has not been deleted or modified on disk since load
+        if self._loaded_mtime_ns is None:
+            return
+        try:
+            st = self._artifact_path.stat()
+        except FileNotFoundError as exc:
+            self.unload()
+            raise InferenceIntegrityError(
+                f"Cached model artifact disappeared from disk: {self._artifact_path}"
+            ) from exc
+
+        if st.st_mtime_ns != self._loaded_mtime_ns or st.st_size != self._loaded_size:
+            h = hashlib.sha256()
+            with open(self._artifact_path, "rb") as f:
+                while chunk := f.read(1024 * 1024):
+                    h.update(chunk)
+            actual_hash = h.hexdigest().lower()
+            if actual_hash != self._expected_sha256:
+                self.unload()
+                raise InferenceIntegrityError(
+                    "Cached model artifact was modified on disk and failed SHA-256 re-verification."
+                )
+            self._loaded_mtime_ns = st.st_mtime_ns
+            self._loaded_size = st.st_size
 
     def unload(self) -> None:
         """Unload cached model and scaler from memory."""
         with self._init_lock:
             self._model = None
             self._scaler = None
+            self._preprocessor = None
             self._model_name = "unknown"
             self._model_version = "unknown"
             self._is_loaded = False
+            self._loaded_mtime_ns = None
+            self._loaded_size = None
 
     def _load_model(self) -> None:
-        """Verify SHA-256 and deserialize model artifact bundle. Must be called under _init_lock."""
+        """Verify approved path, SHA-256, and deserialize model artifact bundle. Must be called under _init_lock."""
+        from .path_guard import ArtifactPathError, validate_approved_artifact_path
+
+        raw_str = str(self._artifact_path)
+        if "\x00" in raw_str or ".." in self._artifact_path.parts:
+            raise InferenceIntegrityError("Model artifact path failed traversal validation.")
+
         if not self._artifact_path.is_file():
             raise InferenceIntegrityError(f"Model artifact file not found: {self._artifact_path}")
+
+        try:
+            validate_approved_artifact_path(raw_str)
+        except ArtifactPathError as exc:
+            raise InferenceIntegrityError(str(exc)) from exc
 
         # 1. Verify SHA-256 before calling joblib.load
         h = hashlib.sha256()
@@ -202,12 +282,13 @@ class InferenceService:
             raise InferenceIntegrityError("Model artifact root must be a dictionary bundle.")
 
         # 3. Component verification
-        for key in ("model", "scaler", "features", "classes"):
+        for key in ("model", "features", "classes"):
             if key not in bundle:
                 raise InferenceIntegrityError(f"Model artifact bundle missing required key: '{key}'.")
 
         model = bundle["model"]
-        scaler = bundle["scaler"]
+        scaler = bundle.get("scaler")
+        preprocessor = bundle.get("preprocessor")
         features = bundle["features"]
         classes = bundle["classes"]
 
@@ -217,13 +298,18 @@ class InferenceService:
                 f"Artifact feature schema mismatch. Expected {BENCHMARK_8_FEATURES}, got {features}."
             )
 
-        # Validate scaler
-        if not hasattr(scaler, "transform"):
-            raise InferenceIntegrityError("Scaler object lacks 'transform' method.")
-        if hasattr(scaler, "n_features_in_") and scaler.n_features_in_ != len(BENCHMARK_8_FEATURES):
-            raise InferenceIntegrityError(
-                f"Scaler dimensionality mismatch: expected {len(BENCHMARK_8_FEATURES)}, got {scaler.n_features_in_}."
-            )
+        # Validate preprocessor / scaler
+        if preprocessor is None and scaler is None:
+            raise InferenceIntegrityError("Model artifact bundle missing required key: 'scaler' or 'preprocessor'.")
+        if preprocessor is not None and not hasattr(preprocessor, "transform"):
+            raise InferenceIntegrityError("Preprocessor object lacks 'transform' method.")
+        if scaler is not None:
+            if not hasattr(scaler, "transform"):
+                raise InferenceIntegrityError("Scaler object lacks 'transform' method.")
+            if hasattr(scaler, "n_features_in_") and scaler.n_features_in_ != len(BENCHMARK_8_FEATURES):
+                raise InferenceIntegrityError(
+                    f"Scaler dimensionality mismatch: expected {len(BENCHMARK_8_FEATURES)}, got {scaler.n_features_in_}."
+                )
 
         # Validate estimator
         if not hasattr(model, "predict") or not hasattr(model, "predict_proba"):
@@ -242,9 +328,19 @@ class InferenceService:
 
         self._model = model
         self._scaler = scaler
+        self._preprocessor = bundle.get("preprocessor")
         self._model_name = str(bundle.get("model_name", "random_forest"))
         self._model_version = str(bundle.get("model_version", "v2_validated"))
+        st = self._artifact_path.stat()
+        self._loaded_mtime_ns = st.st_mtime_ns
+        self._loaded_size = st.st_size
         self._is_loaded = True
+
+    def _transform_dataframe(self, df: pd.DataFrame) -> np.ndarray:
+        if self._preprocessor is not None:
+            X_proc = self._preprocessor.transform(df)
+            return self._scaler.transform(X_proc) if self._scaler is not None else X_proc
+        return self._scaler.transform(df.values)
 
     def validate_features(self, input_data: Union[Dict[str, Any], pd.DataFrame, pd.Series]) -> pd.DataFrame:
         """Validate input features against strict 8-feature contract and return aligned DataFrame."""
@@ -369,8 +465,7 @@ class InferenceService:
         # Thread-safe scaling and prediction execution
         with self._prediction_lock:
             try:
-                # Use .values to avoid pandas column name warnings
-                X_scaled = self._scaler.transform(df_clean.values)
+                X_scaled = self._transform_dataframe(df_clean)
             except Exception as exc:
                 raise InferencePredictionError(f"Scaler transformation failed: {exc}") from exc
 
@@ -464,7 +559,7 @@ class InferenceService:
 
         with self._prediction_lock:
             try:
-                X_scaled = self._scaler.transform(df_batch.values)
+                X_scaled = self._transform_dataframe(df_batch)
             except Exception as exc:
                 raise InferencePredictionError(f"Scaler transformation failed: {exc}") from exc
 

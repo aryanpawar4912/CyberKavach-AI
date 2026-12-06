@@ -18,6 +18,7 @@ import {
   ExternalLink,
   CheckCircle2,
   AlertTriangle,
+  FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { healthService } from '../../services/otherServices';
@@ -30,6 +31,7 @@ const INVESTIGATOR_NAV = [
   { to: '/investigator/live-monitoring', label: 'Live Monitoring', icon: Activity },
   { to: '/investigator/network', label: 'Network Monitor', icon: Network },
   { to: '/investigator/feature-importance', label: 'Feature Importance', icon: Cpu },
+  { to: '/investigator/anomaly-lab', label: 'Anomaly Lab (Exp)', icon: FlaskConical },
   { to: '/investigator/reports', label: 'Investigation Reports', icon: FileText },
   { to: '/investigator/profile', label: 'My Profile', icon: User },
 ];

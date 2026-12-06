@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
 import { detectionService } from '../services/detectionService';
-import { alertService } from '../services/otherServices';
+import { alertService, networkService } from '../services/otherServices';
 import { useApp } from '../context/AppContext';
 import { LoadingState } from '../components/common/States';
 
@@ -33,6 +33,8 @@ export default function LiveMonitoring() {
   const [stats, setStats] = useState(null);
   const [detections, setDetections] = useState([]);
   const [totalDetectionsCount, setTotalDetectionsCount] = useState(0);
+  const [captureStatus, setCaptureStatus] = useState(null);
+  const [queueMetrics, setQueueMetrics] = useState(null);
 
   // State: Telemetry and Lifecycle UI
   const [loading, setLoading] = useState(true);
@@ -126,7 +128,7 @@ export default function LiveMonitoring() {
         listParams.predicted_class = selectedClass;
       }
 
-      const [statsData, detectionsData] = await Promise.all([
+      const [statsData, detectionsData, capData, qData] = await Promise.all([
         detectionService.getLiveDetectionStats(
           { window_minutes: selectedWindow },
           { signal: controller.signal }
@@ -135,12 +137,16 @@ export default function LiveMonitoring() {
           listParams,
           { signal: controller.signal }
         ),
+        networkService.monitorStatus({ signal: controller.signal }).catch(() => null),
+        networkService.queueMetrics({ signal: controller.signal }).catch(() => null),
       ]);
 
       if (isMountedRef.current && currentRequestId === requestIdRef.current) {
         setStats(statsData);
         setDetections(detectionsData.results || []);
         setTotalDetectionsCount(detectionsData.count || 0);
+        setCaptureStatus(capData);
+        setQueueMetrics(qData);
         setError(null);
         setLastUpdated(new Date());
       }
@@ -260,6 +266,8 @@ export default function LiveMonitoring() {
       {/* ── 1. Page Header ── */}
       <MonitoringHeader
         systemStatus={systemStatus}
+        captureStatus={captureStatus}
+        queueMetrics={queueMetrics}
         selectedWindow={selectedWindow}
         timeWindows={TIME_WINDOWS}
         onSelectWindow={(w) => {
@@ -270,6 +278,16 @@ export default function LiveMonitoring() {
         refreshing={refreshing}
         onRefresh={() => fetchData(true)}
       />
+
+      {/* ── Capture Status Error Banner ── */}
+      {captureStatus?.last_error && (
+        <div className="p-3 bg-status-warning-dim/50 border border-status-warning/30 rounded-md flex items-start gap-2.5 text-xs text-status-warning font-mono">
+          <AlertTriangle size={15} className="flex-shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <span className="font-bold">{captureStatus.status}:</span> {captureStatus.last_error}
+          </div>
+        </div>
+      )}
 
       {/* ── Error Banner ── */}
       {error && (

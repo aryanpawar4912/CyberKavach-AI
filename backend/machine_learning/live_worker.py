@@ -79,8 +79,10 @@ class LiveInferenceWorker:
         adaptive_batching: bool = False,
         max_persistence_retries: int = 2,
         retry_backoff_seconds: float = 0.01,
+        inference_service: Optional[InferenceService] = None,
     ) -> None:
         self._queue: InferenceQueue = queue
+        self._inference_service: Optional[InferenceService] = inference_service
         self._max_batch_size = max(1, int(max_batch_size))
         self._max_wait_seconds = max(0.001, float(max_wait_seconds))
         self._adaptive_batching = bool(adaptive_batching or (self._max_batch_size > 1))
@@ -306,7 +308,7 @@ class LiveInferenceWorker:
         if not valid_items:
             return
 
-        service = InferenceService.get_instance()
+        service = self._inference_service or InferenceService.get_instance()
         results: List[Optional[PredictionResult]] = []
 
         try:
@@ -380,7 +382,7 @@ class LiveInferenceWorker:
         # -----------------------------------------------------------------
         try:
             df = snapshot.to_dataframe()
-            service = InferenceService.get_instance()
+            service = self._inference_service or InferenceService.get_instance()
             result: PredictionResult = service.predict(df)
         except Exception as exc:
             with self._lock:

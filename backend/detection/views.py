@@ -170,6 +170,17 @@ class DetectionPredictView(APIView):
             )
 
         if use_benchmark_inference:
+            if dataset.schema_type in ('nsl_kdd', 'unsw_nb15'):
+                return Response(
+                    {
+                        'error': (
+                            f"Dataset schema '{dataset.schema_type}' is incompatible with the pinned "
+                            "8-feature CICIDS2017 Random Forest benchmark model. "
+                            "Train or select a model matching this dataset schema."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             df_norm = df_raw.rename(columns=lambda col: str(col).strip())
             missing_features = [f for f in BENCHMARK_8_FEATURES if f not in df_norm.columns]
             if missing_features:
@@ -217,8 +228,22 @@ class DetectionPredictView(APIView):
             artifact_fingerprint = PINNED_MODEL_SHA256
             supported_classes = {str(label).strip().casefold() for label in EXPECTED_CLASSES}
         else:
-            # Verify the trained model artifact.
-            if not os.path.isfile(trained_model.artifact_path):
+            # Verify the trained model lifecycle state and artifact file.
+            from machine_learning.models import ModelLifecycleState
+            disallowed_states = {
+                ModelLifecycleState.DRAFT,
+                ModelLifecycleState.TRAINING,
+                ModelLifecycleState.TRAINING_FAILED,
+                ModelLifecycleState.CANDIDATE,
+                ModelLifecycleState.REJECTED,
+                ModelLifecycleState.RETIRED,
+            }
+            if getattr(trained_model, 'lifecycle_state', '') in disallowed_states:
+                return Response(
+                    {'error': f"Model in lifecycle state '{trained_model.lifecycle_state}' cannot be used for inference."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if not os.path.isfile(trained_model.artifact_path or ''):
                 return Response(
                     {'error': 'The trained model artifact is unavailable.'},
                     status=status.HTTP_409_CONFLICT,
@@ -230,6 +255,7 @@ class DetectionPredictView(APIView):
                     trained_model.artifact_path,
                     df_raw,
                     return_confidence=True,
+                    expected_sha256=trained_model.artifact_sha256 or None,
                 )
             except (ValueError, KeyError) as exc:
                 return Response(

@@ -222,12 +222,11 @@ class MLAlgorithmsValidationTests(TestCase):
         records = DetectionRecord.objects.filter(trained_model=trained_model)
         self.assertTrue(records.exists())
 
-        # For LinearSVC, confidence must be None (never a raw decision score disguised as probability)
+        # Calibrated SVM (CalibratedClassifierCV) outputs valid probabilities in [0.0, 1.0]
         for rec in records[:20]:
-            self.assertIsNone(
-                rec.confidence,
-                msg=f"LinearSVC record {rec.id} has non-None confidence: {rec.confidence}"
-            )
+            self.assertIsNotNone(rec.confidence)
+            self.assertGreaterEqual(rec.confidence, 0.0)
+            self.assertLessEqual(rec.confidence, 1.0)
 
     def test_naive_bayes_sparse_dense_prediction(self):
         """Verify GaussianNB successfully handles sparse inputs by safe densification."""

@@ -13,7 +13,8 @@ import { useAuth } from '../context/AuthContext';
 const ALGORITHMS = [
   { key: 'random_forest', label: 'Random Forest', type: 'Ensemble Bagging', desc: '50 Estimators, max-depth 12' },
   { key: 'decision_tree', label: 'Decision Tree', type: 'Single Tree Partition', desc: 'Gini Impurity, max-depth 12' },
-  { key: 'svm', label: 'Support Vector Machine', type: 'Linear Support Vector', desc: 'Max-iter 2000, L2 penalty' },
+  { key: 'svm', label: 'Support Vector Machine (Calibrated)', type: 'Calibrated LinearSVC', desc: 'Sigmoid calibration, L2 penalty' },
+  { key: 'mlp', label: 'Neural Network (MLP)', type: 'Feedforward Neural Net', desc: 'Hidden (128, 64), ReLU, Adam' },
   { key: 'knn', label: 'K-Nearest Neighbors', type: 'Instance-Based', desc: '5 Neighbors, uniform weights' },
   { key: 'logistic_regression', label: 'Logistic Regression', type: 'Linear Classifier', desc: 'Max-iter 1000, L2 penalty' },
   { key: 'naive_bayes', label: 'Gaussian Naive Bayes', type: 'Bayesian Probabilistic', desc: 'Continuous Gaussian likelihood' },
@@ -223,9 +224,18 @@ export default function MLAnalytics() {
                   {m && evaluationAvailable ? (
                     <div className="space-y-1 mb-4 bg-bg-secondary p-2.5 rounded border border-border">
                       <MetricRow label="Test Accuracy" value={fmt(m.accuracy)} color="text-accent-emerald" />
+                      {typeof m.training_metadata?.balanced_accuracy === 'number' && (
+                        <MetricRow label="Balanced Accuracy" value={fmt(m.training_metadata.balanced_accuracy)} />
+                      )}
                       <MetricRow label="Weighted Precision" value={fmt(m.precision)} />
                       <MetricRow label="Weighted Recall" value={fmt(m.recall)} />
                       <MetricRow label="F1-Score" value={fmt(m.f1_score)} />
+                      {typeof m.training_metadata?.macro_f1 === 'number' && (
+                        <MetricRow label="Macro F1" value={fmt(m.training_metadata.macro_f1)} />
+                      )}
+                      {typeof m.training_metadata?.roc_auc === 'number' && (
+                        <MetricRow label="ROC-AUC (OvR)" value={m.training_metadata.roc_auc.toFixed(3)} color="text-accent-cyan" />
+                      )}
                       <MetricRow
                         label="Macro one-vs-rest FPR"
                         value={fmt(m.false_positive_rate)}
@@ -243,8 +253,14 @@ export default function MLAnalytics() {
                       </div>
                       <div className="pt-1 text-[10px] text-text-muted">
                         Dataset: {m.dataset_name || 'N/A'} · Version: {m.model_version || 'N/A'}
+                        {m.dataset_schema_version ? ` · Schema: ${m.dataset_schema_version}` : ''}
                         {m.evaluation_timestamp ? ` · Evaluated: ${new Date(m.evaluation_timestamp).toLocaleString()}` : ''}
                       </div>
+                      {m.training_metadata?.converged === false && (
+                        <div className="pt-1 text-[10px] text-status-warning font-mono">
+                          ⚠ Convergence incomplete (max_iter reached)
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="py-6 text-center bg-bg-secondary rounded border border-border mb-4">

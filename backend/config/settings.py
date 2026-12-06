@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'network',
     'reports',
     'audit',
+    'response',
 ]
 
 MIDDLEWARE = [
@@ -215,3 +216,65 @@ TEMPORAL_CORRELATION_MIN_COUNT = int(os.getenv('TEMPORAL_CORRELATION_MIN_COUNT',
 DEFAULT_SENSOR_ID = os.getenv('DEFAULT_SENSOR_ID', 'sensor-primary-lan')
 DEFAULT_TENANT_ID = os.getenv('DEFAULT_TENANT_ID', 'tenant-default')
 MULTI_TENANT_MODE = os.getenv('MULTI_TENANT_MODE', 'false').lower() in ('true', '1', 't')
+
+# P7-C: Sensitive-Data Log Redaction
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'filters': {
+        'sensitive_data_redaction': {
+            '()': 'audit.privacy.SensitiveDataFilter',
+        },
+    },
+    'formatters': {
+        'redacting': {
+            '()': 'audit.privacy.RedactingFormatter',
+            'format': '%(levelname)s %(name)s %(message)s',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'filters': ['sensitive_data_redaction'],
+            'formatter': 'redacting',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': 'INFO',
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'django.request': {
+            'handlers': ['console'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'django.security': {
+            'handlers': ['console'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'django.server': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
+
+# P7-D: Configurable Data Retention Policy (days; 0 or None = retain indefinitely / no auto-delete)
+CYBERKAVACH_RETENTION_DAYS = {
+    'detection_records': int(os.getenv('RETENTION_DAYS_DETECTIONS', '90')),
+    'live_detections': int(os.getenv('RETENTION_DAYS_LIVE_DETECTIONS', '30')),
+    'resolved_alerts': int(os.getenv('RETENTION_DAYS_RESOLVED_ALERTS', '180')),
+    'closed_incidents': int(os.getenv('RETENTION_DAYS_CLOSED_INCIDENTS', '365')),
+    'capture_sessions': int(os.getenv('RETENTION_DAYS_CAPTURE_SESSIONS', '90')),
+    'response_actions': int(os.getenv('RETENTION_DAYS_RESPONSE_ACTIONS', '180')),
+    'audit_logs': int(os.getenv('RETENTION_DAYS_AUDIT_LOGS', '0')),  # 0 = immutable / never auto-deleted
+    'unpromoted_models': int(os.getenv('RETENTION_DAYS_UNPROMOTED_MODELS', '0')),
+}

@@ -33,6 +33,7 @@ export const incidentService = {
 export const networkService = {
   async topology(params = {}, config = {}) { return (await api.get('/network/topology/', { ...config, params })).data; },
   async nodeDetail(id) { return (await api.get(`/network/nodes/${id}/`)).data; },
+  async monitorStatus(config = {}) { return (await api.get('/network/monitor/status/', config)).data; },
   async queueMetrics(config = {}) { return (await api.get('/network/monitor/queue-metrics/', config)).data; },
 };
 
@@ -61,5 +62,23 @@ export const correlationService = {
   },
   async getStatus(config = {}) {
     return (await api.get('/detection/correlation-status/', config)).data;
+  },
+};
+
+export const anomalyService = {
+  async listModels(params = {}, config = {}) {
+    return (await api.get('/anomaly-detection/models/', { ...config, params })).data;
+  },
+  async getModel(id, config = {}) {
+    return (await api.get(`/anomaly-detection/models/${id}/`, config)).data;
+  },
+  async train(payload) {
+    return (await api.post('/anomaly-detection/train/', payload)).data;
+  },
+  async evaluate(payload) {
+    return (await api.post('/anomaly-detection/evaluate/', payload)).data;
+  },
+  async predict(payload) {
+    return (await api.post('/anomaly-detection/predict/', payload)).data;
   },
 };

@@ -11,6 +11,7 @@ import AlertFilters from '../components/alerts/AlertFilters';
 import AlertQueue from '../components/alerts/AlertQueue';
 import AlertDetailPanel from '../components/alerts/AlertDetailPanel';
 import AlertClosureDialog from '../components/alerts/AlertClosureDialog';
+import ThreatResponsePanel from '../components/response/ThreatResponsePanel';
 
 const SEVERITIES = ['', 'critical', 'high', 'medium', 'warning', 'low'];
 const STATUSES = [
@@ -439,6 +440,9 @@ export default function SecurityAlerts() {
         onConfirm={() => executeTriage(triageAction)}
         triaging={triaging}
       />
+
+      {/* ── 6. P6 Safe Threat Response Simulation (Investigator View) ── */}
+      <ThreatResponsePanel roleMode="investigator" />
     </div>
   );
 }

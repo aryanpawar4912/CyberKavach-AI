@@ -3,7 +3,7 @@ from pathlib import Path
 from rest_framework import viewsets, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import TrainedModel
+from .models import ModelLifecycleState, TrainedModel
 from .serializers import TrainedModelSerializer
 from .pipeline import train_threat_model
 from .inference_service import (
@@ -157,6 +157,8 @@ class ModelTrainView(APIView):
         dataset_id = request.data.get('dataset_id')
         model_name = request.data.get('model_name', 'random_forest')
         hyperparams = request.data.get('hyperparams')
+        target_mode = request.data.get('target_mode')
+        cicids_mode = request.data.get('cicids_mode', 'benchmark_8')
 
         if hyperparams is not None and not isinstance(hyperparams, dict):
             return Response({'error': 'hyperparams must be a dictionary if provided.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -178,7 +180,13 @@ class ModelTrainView(APIView):
                 return Response({'error': 'Specified dataset does not exist.'}, status=status.HTTP_404_NOT_FOUND)
 
         try:
-            metrics = train_threat_model(dataset, model_name=model_name, hyperparams=hyperparams)
+            metrics = train_threat_model(
+                dataset,
+                model_name=model_name,
+                hyperparams=hyperparams,
+                target_mode=target_mode,
+                cicids_mode=cicids_mode,
+            )
         except (ValueError, KeyError) as exc:
             return Response(
                 {'error': f'Model training cannot proceed: {exc}'},
@@ -195,10 +203,11 @@ class ModelTrainView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
-        trained_model, _ = TrainedModel.objects.update_or_create(
+        trained_model = TrainedModel.objects.create(
             model_name=model_name,
             dataset=dataset,
-            defaults=metrics
+            lifecycle_state=ModelLifecycleState.EVALUATED,
+            **metrics,
         )
 
         AuditLog.objects.create(

@@ -44,6 +44,7 @@ const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
 const InvestigatorLayout = lazy(() => import('./components/layout/InvestigatorLayout'));
 const InvestigatorOverview = lazy(() => import('./pages/investigator/InvestigatorOverview'));
 const InvestigationQueue = lazy(() => import('./pages/investigator/InvestigationQueue'));
+const AnomalyLab = lazy(() => import('./pages/investigator/AnomalyLab'));
 
 function PageLoadingFallback({ label = 'Loading SOC Workspace…' }) {
   return (
@@ -305,6 +306,14 @@ function AppRoutes() {
           element={
             <Suspense fallback={<PageLoadingFallback label="Loading Feature Importance Evidence…" />}>
               <Explainability />
+            </Suspense>
+          }
+        />
+        <Route
+          path="anomaly-lab"
+          element={
+            <Suspense fallback={<PageLoadingFallback label="Loading Experimental Anomaly Lab…" />}>
+              <AnomalyLab />
             </Suspense>
           }
         />
