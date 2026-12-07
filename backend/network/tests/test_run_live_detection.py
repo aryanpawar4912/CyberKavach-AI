@@ -35,6 +35,18 @@ class RunLiveDetectionTests(TestCase):
         self.mock_engine.capture_running = False
         self.mock_engine.housekeeping_running = False
         self.mock_engine.capture_stop_confirmed = True
+        self.mock_engine_cls.list_interfaces.return_value = [
+            {
+                "name": "Wi-Fi",
+                "description": "Mock Wi-Fi Adapter",
+                "win_name": r"\Device\NPF_{MOCK-WIFI}",
+                "device": r"\Device\NPF_{MOCK-WIFI}",
+                "guid": "{MOCK-WIFI}",
+                "ips": ["192.168.1.10"],
+                "is_loopback": False,
+            }
+        ]
+        self.mock_engine_cls.resolve_interface.return_value = r"\Device\NPF_{MOCK-WIFI}"
 
         # Default migration plan is clean (no pending migrations)
         self.mock_migration_cls.return_value.loader.graph.leaf_nodes.return_value = []
@@ -58,7 +70,7 @@ class RunLiveDetectionTests(TestCase):
         # Patch sleep to raise KeyboardInterrupt on first call
         with patch('network.management.commands.run_live_detection.time.sleep', side_effect=KeyboardInterrupt):
             # Engine start should be called and then shutdown proceeds
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
         # Verify engine started and stopped
         self.assertTrue(self.mock_engine_cls.called)
         self.assertTrue(self.mock_engine_cls.return_value.start.called)
@@ -68,7 +80,7 @@ class RunLiveDetectionTests(TestCase):
     def test_positive_duration_sleeps_correctly(self):
         """When a positive duration is supplied, time.sleep should be called with that value."""
         with patch('network.management.commands.run_live_detection.time.sleep') as mock_sleep:
-            call_command('run_live_detection', duration=3)
+            call_command('run_live_detection', interface='Wi-Fi', duration=3)
         mock_sleep.assert_called_once_with(3)
 
     @override_settings(ML_INFERENCE_ENABLED=False, ML_SHADOW_MODE_ENABLED=False, ML_LIVE_MODE_ENABLED=False)
@@ -76,7 +88,7 @@ class RunLiveDetectionTests(TestCase):
         """If engine.stop throws, the shutdown should log an error and not mask any other exception."""
         self.mock_engine_cls.return_value.stop.side_effect = Exception('stop failure')
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
         mock_logger.error.assert_any_call('Error stopping PacketCaptureEngine: %s', ANY)
 
     @override_settings(ML_INFERENCE_ENABLED=False, ML_SHADOW_MODE_ENABLED=False, ML_LIVE_MODE_ENABLED=False)
@@ -84,7 +96,7 @@ class RunLiveDetectionTests(TestCase):
         """If FlowTable.finalize_all_flows throws, the shutdown should log an error."""
         self.mock_flow_cls.return_value.finalize_all_flows.side_effect = Exception('finalize failure')
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
         mock_logger.error.assert_any_call('Error finalizing FlowTable: %s', ANY)
 
     @override_settings(ML_INFERENCE_ENABLED=False, ML_SHADOW_MODE_ENABLED=False, ML_LIVE_MODE_ENABLED=False)
@@ -97,7 +109,7 @@ class RunLiveDetectionTests(TestCase):
             mock_settings.ML_LIVE_MODE_ENABLED = False
             self.mock_queue_cls.return_value.close.side_effect = Exception('close failure')
             with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-                call_command('run_live_detection')
+                call_command('run_live_detection', interface='Wi-Fi')
         mock_logger.error.assert_any_call('Error closing shadow queue: %s', ANY)
 
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=True, ML_LIVE_MODE_ENABLED=False)
@@ -107,7 +119,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_shadow_cls.return_value = mock_shadow
         mock_shadow.is_alive.return_value = True
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
         mock_logger.warning.assert_any_call(
             "%s is still alive after join; possible incomplete shutdown.",
             mock_shadow.__class__.__name__,
@@ -122,7 +134,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_shadow_cls.return_value = mock_shadow
         mock_shadow.is_alive.return_value = False
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
         mock_logger.info.assert_any_call('Live detection command shutdown complete.')
         # No error about incomplete shutdown
         mock_logger.error.assert_not_called()
@@ -132,7 +144,7 @@ class RunLiveDetectionTests(TestCase):
         """If engine.start raises, the exception should propagate and not be hidden by shutdown logic."""
         self.mock_engine_cls.return_value.start.side_effect = RuntimeError('startup fail')
         with self.assertRaises(RuntimeError):
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
         # Ensure shutdown still attempted (engine.stop should be called even if start failed)
         self.assertTrue(self.mock_engine_cls.return_value.stop.called)
 
@@ -147,7 +159,7 @@ class RunLiveDetectionTests(TestCase):
         mock_shadow = MagicMock()
         self.mock_shadow_cls.return_value = mock_shadow
 
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
 
         # Verify ordering: shadow worker started before engine start
         self.assertTrue(mock_shadow.start.called)
@@ -170,7 +182,7 @@ class RunLiveDetectionTests(TestCase):
         mock_live = MagicMock()
         self.mock_live_cls.return_value = mock_live
 
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
 
         self.assertTrue(mock_live.start.called)
         mock_engine.start.assert_called_once()
@@ -191,7 +203,7 @@ class RunLiveDetectionTests(TestCase):
         mock_live = MagicMock()
         self.mock_live_cls.return_value = mock_live
 
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
 
         # Both workers should be started
         mock_shadow.start.assert_called_once()
@@ -216,7 +228,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_queue_cls.return_value = mock_queue
         # No workers in this config
         try:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
         except KeyboardInterrupt:
             self.fail('KeyboardInterrupt propagated out of command')
         # Engine stop should still be called in finally block
@@ -235,28 +247,28 @@ class RunLiveDetectionTests(TestCase):
             mock_settings.ML_LIVE_MODE_ENABLED = True
             mock_settings.ML_SHADOW_MODE_ENABLED = True
             with self.assertRaises(CommandError):
-                call_command('run_live_detection')
+                call_command('run_live_detection', interface='Wi-Fi')
         # Engine should not be instantiated because migration check aborts
         self.assertFalse(self.mock_engine_cls.called)  # Engine should not be started when migrations are pending
 
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=True, ML_LIVE_MODE_ENABLED=False)
     def test_engine_created_without_shadow_worker(self):
         # Ensure PacketCaptureEngine receives shadow_worker=None
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         args, kwargs = self.mock_engine_cls.call_args
         self.assertIn('shadow_worker', kwargs)
         self.assertIsNone(kwargs['shadow_worker'])
 
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=False, ML_LIVE_MODE_ENABLED=True)
     def test_engine_created_without_shadow_worker_live(self):
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         args, kwargs = self.mock_engine_cls.call_args
         self.assertIn('shadow_worker', kwargs)
         self.assertIsNone(kwargs['shadow_worker'])
 
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=False, ML_LIVE_MODE_ENABLED=False)
     def test_capture_only_when_global_inference_enabled_but_modes_disabled(self):
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         # Engine must be instantiated and started
         self.assertTrue(self.mock_engine_cls.called)
         self.assertTrue(self.mock_engine_cls.return_value.start.called)
@@ -277,17 +289,17 @@ class RunLiveDetectionTests(TestCase):
 
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=True, ML_LIVE_MODE_ENABLED=False)
     def test_inference_service_accessed_when_shadow_enabled(self):
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         self.assertTrue(self.mock_service_cls.get_instance.called)
 
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=True, ML_LIVE_MODE_ENABLED=False)
     def test_queue_close_discard_remaining_flag(self):
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         self.mock_queue_cls.return_value.close.assert_called_once_with(discard_remaining=False)
 
     @override_settings(ML_INFERENCE_ENABLED=False, ML_SHADOW_MODE_ENABLED=False, ML_LIVE_MODE_ENABLED=False)
     def test_no_migration_executor_called_when_all_disabled(self):
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         self.assertFalse(self.mock_migration_cls.called)
 
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=True, ML_LIVE_MODE_ENABLED=False)
@@ -295,7 +307,7 @@ class RunLiveDetectionTests(TestCase):
         mock_shadow = MagicMock()
         self.mock_shadow_cls.return_value = mock_shadow
         mock_shadow.get_metrics.return_value = {'processed': 10}
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         mock_shadow.get_metrics.assert_called_once()
 
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=False, ML_LIVE_MODE_ENABLED=True)
@@ -303,7 +315,7 @@ class RunLiveDetectionTests(TestCase):
         mock_live = MagicMock()
         self.mock_live_cls.return_value = mock_live
         mock_live.get_metrics.return_value = {'detections': 5}
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         mock_live.get_metrics.assert_called_once()
 
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=True, ML_LIVE_MODE_ENABLED=True)
@@ -314,7 +326,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_live_cls.return_value = mock_live
         mock_shadow.get_metrics.return_value = {'processed': 8}
         mock_live.get_metrics.return_value = {'detections': 3}
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         mock_shadow.get_metrics.assert_called_once()
         mock_live.get_metrics.assert_called_once()
 
@@ -326,7 +338,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_shadow_cls.return_value = mock_shadow
         mock_shadow.is_alive.return_value = False
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
             # Verify ordering: join() before is_alive()
             calls = mock_shadow.method_calls
             join_idx = next(i for i, c in enumerate(calls) if c[0] == 'join')
@@ -344,7 +356,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_shadow_cls.return_value = mock_shadow
         mock_shadow.is_alive.return_value = True
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
             # Verify ordering: join() before is_alive()
             calls = mock_shadow.method_calls
             join_idx = next(i for i, c in enumerate(calls) if c[0] == 'join')
@@ -361,7 +373,7 @@ class RunLiveDetectionTests(TestCase):
     @override_settings(ML_INFERENCE_ENABLED=False, ML_SHADOW_MODE_ENABLED=False, ML_LIVE_MODE_ENABLED=False)
     def test_global_inference_disabled_capture_only_no_migration_preflight(self):
         """All inference flags false – command runs capture‑only and should NOT invoke MigrationExecutor."""
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         self.assertTrue(self.mock_engine_cls.called)
         self.assertTrue(self.mock_engine_cls.return_value.start.called)
         self.assertFalse(self.mock_migration_cls.called)
@@ -369,7 +381,7 @@ class RunLiveDetectionTests(TestCase):
     @override_settings(ML_INFERENCE_ENABLED=False, ML_SHADOW_MODE_ENABLED=False, ML_LIVE_MODE_ENABLED=True)
     def test_global_inference_disabled_live_flag_true_no_migration_preflight(self):
         """Global inference disabled but live flag true – still capture‑only, no migration check."""
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         self.assertTrue(self.mock_engine_cls.called)
         self.assertTrue(self.mock_engine_cls.return_value.start.called)
         self.assertFalse(self.mock_migration_cls.called)
@@ -379,7 +391,7 @@ class RunLiveDetectionTests(TestCase):
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=True, ML_LIVE_MODE_ENABLED=False)
     def test_shadow_only_no_migration_preflight(self):
         """Global inference enabled, shadow enabled, live disabled – migration preflight skipped."""
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         self.assertTrue(self.mock_engine_cls.called)
         self.assertTrue(self.mock_shadow_cls.called)
         self.assertFalse(self.mock_migration_cls.called)
@@ -393,7 +405,7 @@ class RunLiveDetectionTests(TestCase):
         mock_executor.loader.graph.leaf_nodes = MagicMock(return_value=[])
         mock_executor.migration_plan = MagicMock(return_value=[])
         self.mock_migration_cls.return_value = mock_executor
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         self.assertTrue(self.mock_engine_cls.called)
         self.assertTrue(self.mock_live_cls.called)
         self.assertTrue(self.mock_live_cls.return_value.start.called)
@@ -423,7 +435,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_migration_cls.return_value = mock_executor
 
         with self.assertRaises(CommandError) as cm:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
         # Verify leaf_nodes called with detection label
         mock_executor.loader.graph.leaf_nodes.assert_called_once_with('detection')
         # Verify migration_plan called with the detection leaf nodes
@@ -454,7 +466,7 @@ class RunLiveDetectionTests(TestCase):
         mock_executor.loader.graph.leaf_nodes = MagicMock(side_effect=mock_leaf_nodes)
         mock_executor.migration_plan = MagicMock(return_value=[])
         self.mock_migration_cls.return_value = mock_executor
-        call_command('run_live_detection')
+        call_command('run_live_detection', interface='Wi-Fi')
         # Ensure leaf_nodes was called with the detection app label
         mock_executor.loader.graph.leaf_nodes.assert_called_once_with('detection')
         # migration_plan should receive only detection leaf nodes
@@ -478,7 +490,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_migration_cls.return_value = mock_executor
 
         with self.assertRaises(CommandError) as cm:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
         err = str(cm.exception)
         self.assertIn("detection.0004_livedetection", err)
         self.assertIn("accounts.0002_user_profile", err)
@@ -493,7 +505,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_engine.capture_stop_confirmed = True
 
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
 
         # FlowTable finalization should still proceed safely
         self.mock_flow_cls.return_value.finalize_all_flows.assert_called_once()
@@ -508,7 +520,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_engine.capture_stop_confirmed = True
 
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
 
         self.mock_flow_cls.return_value.finalize_all_flows.assert_not_called()
         self.mock_queue_cls.return_value.close.assert_not_called()
@@ -522,7 +534,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_engine.capture_stop_confirmed = True
 
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
 
         self.mock_flow_cls.return_value.finalize_all_flows.assert_not_called()
         mock_logger.error.assert_any_call("Live detection command shutdown incomplete.")
@@ -535,7 +547,7 @@ class RunLiveDetectionTests(TestCase):
         self.mock_engine.capture_stop_confirmed = False
 
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
 
         self.mock_flow_cls.return_value.finalize_all_flows.assert_not_called()
         mock_logger.error.assert_any_call("Live detection command shutdown incomplete.")
@@ -544,7 +556,7 @@ class RunLiveDetectionTests(TestCase):
     def test_exactly_one_final_status_log_emitted(self):
         """Verify exactly one final status decision is logged."""
         with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-            call_command('run_live_detection')
+            call_command('run_live_detection', interface='Wi-Fi')
 
         complete_logs = [c for c in mock_logger.info.call_args_list if len(c[0]) > 0 and c[0][0] == 'Live detection command shutdown complete.']
         incomplete_logs = [c for c in mock_logger.error.call_args_list if len(c[0]) > 0 and c[0][0] == 'Live detection command shutdown incomplete.']
@@ -555,7 +567,7 @@ class RunLiveDetectionTests(TestCase):
     @override_settings(ML_INFERENCE_ENABLED=False, ML_SHADOW_MODE_ENABLED=False, ML_LIVE_MODE_ENABLED=False)
     def test_command_passes_configured_shutdown_timeout_to_engine(self):
         """Verify the command passes --shutdown-timeout to PacketCaptureEngine.stop()."""
-        call_command('run_live_detection', shutdown_timeout=14)
+        call_command('run_live_detection', interface='Wi-Fi', shutdown_timeout=14)
         self.mock_engine.stop.assert_called_once_with(shutdown_timeout=14)
 
     @override_settings(ML_INFERENCE_ENABLED=True, ML_SHADOW_MODE_ENABLED=True, ML_LIVE_MODE_ENABLED=False)
@@ -575,7 +587,7 @@ class RunLiveDetectionTests(TestCase):
             self.mock_queue_cls.return_value.close.reset_mock()
 
             with patch('network.management.commands.run_live_detection.logger') as mock_logger:
-                call_command('run_live_detection')
+                call_command('run_live_detection', interface='Wi-Fi')
 
             info_msgs = [c[0][0] for c in mock_logger.info.call_args_list if c[0]]
             self.assertNotIn("PacketCaptureEngine stopped.", info_msgs)

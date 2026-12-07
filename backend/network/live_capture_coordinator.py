@@ -24,6 +24,7 @@ import re
 import socket
 import threading
 import uuid
+from datetime import datetime, timezone as dt_timezone
 from typing import Any, Dict, List, Optional, Sequence
 
 from django.conf import settings
@@ -52,7 +53,7 @@ from .capture.packet_capture import (
     PacketCaptureEngine,
     PacketCaptureError,
 )
-from network.models import CaptureLifecycleState, CaptureSession, CaptureSource
+from network.models import CaptureInferenceMode, CaptureLifecycleState, CaptureSession, CaptureSource
 
 logger = logging.getLogger(__name__)
 
@@ -178,6 +179,18 @@ class LiveCaptureCoordinator:
         self._packets_rejected = 0
         self._synthetic_packets_received = 0
         self._last_unprocessed_remaining = 0
+        self._telemetry_stop_event = threading.Event()
+        self._telemetry_thread: Optional[threading.Thread] = None
+
+    @property
+    def inference_mode(self) -> str:
+        if self.enable_live and self.enable_shadow:
+            return CaptureInferenceMode.SHADOW_AND_LIVE
+        if self.enable_live:
+            return CaptureInferenceMode.LIVE
+        if self.enable_shadow:
+            return CaptureInferenceMode.SHADOW
+        return CaptureInferenceMode.CAPTURE_ONLY
 
     @classmethod
     def get_active_coordinator(cls) -> Optional["LiveCaptureCoordinator"]:
@@ -207,6 +220,16 @@ class LiveCaptureCoordinator:
             "interface_count": len(interfaces),
             "requested_interface": interface,
             "resolved_interface": resolved,
+            "interfaces": [
+                {
+                    "name": item.get("name", ""),
+                    "description": item.get("description", ""),
+                    "device": item.get("device", ""),
+                    "ips": item.get("ips", []),
+                    "is_loopback": bool(item.get("is_loopback", False)),
+                }
+                for item in interfaces
+            ],
         }
 
     @property
@@ -260,6 +283,10 @@ class LiveCaptureCoordinator:
                     "last_health_check_at": now,
                     "last_error": "",
                     "npcap_status": preflight["npcap_status"],
+                    "inference_mode": self.inference_mode,
+                    "queue_configured": self.enable_live,
+                    "queue_capacity": self.queue_capacity if self.enable_live else None,
+                    "worker_running": False,
                 },
             )
             self._session_pk = session.pk
@@ -269,11 +296,23 @@ class LiveCaptureCoordinator:
         if self._session_pk is None:
             return
         snap = self.get_status_snapshot()
+        last_pkt_dt = self._last_packet_at
+        if snap.get("last_packet_at"):
+            try:
+                last_pkt_dt = datetime.fromisoformat(snap["last_packet_at"])
+            except Exception:
+                pass
+        hb_dt = None
+        if snap.get("worker_last_heartbeat_at"):
+            try:
+                hb_dt = datetime.fromisoformat(snap["worker_last_heartbeat_at"])
+            except Exception:
+                hb_dt = None
         try:
             updates = {
                 "status": snap["status"],
                 "interface_name": str(snap["interface"] or ""),
-                "last_packet_at": self._last_packet_at,
+                "last_packet_at": last_pkt_dt,
                 "last_health_check_at": timezone.now(),
                 "stopped_at": self._stopped_at,
                 "packets_received": snap["packets_received"],
@@ -283,11 +322,21 @@ class LiveCaptureCoordinator:
                 "flows_expired": snap["flows_expired"],
                 "queue_depth": snap["queue_depth"],
                 "queue_high_water_mark": snap["queue_high_water_mark"],
+                "queue_configured": snap["queue_configured"],
+                "queue_capacity": snap["queue_capacity"],
+                "inference_mode": snap["inference_mode"],
                 "batches_processed": snap["batches_processed"],
+                "items_dequeued": snap["items_dequeued"],
+                "inference_success": snap["inference_success"],
+                "inference_failures": snap["inference_failures"],
+                "persistence_failures": snap["persistence_failures"],
+                "benign_skipped": snap["benign_skipped"],
                 "detections_persisted": snap["detections_persisted"],
                 "failures_count": snap["failures_count"],
                 "dropped_count": snap["dropped_count"],
                 "retried_count": snap["retried_count"],
+                "worker_running": snap["worker_running"],
+                "worker_last_heartbeat_at": hb_dt,
                 "last_error": sanitize_client_error(snap["last_error"]),
             }
             if is_active is not None:
@@ -376,6 +425,7 @@ class LiveCaptureCoordinator:
             with self._lock:
                 self._status = CaptureLifecycleState.RUNNING
             self._persist_session_state(is_active=True)
+            self._start_telemetry_persistence()
             return self.get_status_snapshot()
 
         except CapturePermissionError as exc:
@@ -431,10 +481,34 @@ class LiveCaptureCoordinator:
         self._persist_session_state()
         return {"accepted": accepted, "rejected": rejected}
 
+    def _start_telemetry_persistence(self) -> None:
+        self._telemetry_stop_event.clear()
+        if self._telemetry_thread is not None and self._telemetry_thread.is_alive():
+            return
+
+        def _loop():
+            while not self._telemetry_stop_event.wait(timeout=1.0):
+                self._persist_session_state()
+
+        self._telemetry_thread = threading.Thread(
+            target=_loop,
+            name="CaptureTelemetryPersister",
+            daemon=True,
+        )
+        self._telemetry_thread.start()
+
+    def _stop_telemetry_persistence(self) -> None:
+        self._telemetry_stop_event.set()
+        t = self._telemetry_thread
+        if t is not None and t.is_alive():
+            t.join(timeout=1.5)
+        self._telemetry_thread = None
+
     def _shutdown_components(self, shutdown_timeout: float = 5.0) -> bool:
         log = self._event_logger or logger
         shutdown_ok = True
         producers_stopped = True
+        self._stop_telemetry_persistence()
 
         if self.engine is not None:
             try:
@@ -557,11 +631,17 @@ class LiveCaptureCoordinator:
             pkts_acc = max(0, pkts_rx - pkts_drop)
             pkts_rej = pkts_drop
             iface = getattr(self.engine, "interface_used", None) or self.interface
+            engine_last_pkt = getattr(self.engine, "last_packet_at", None)
+            if isinstance(engine_last_pkt, (int, float)):
+                last_pkt_dt = datetime.fromtimestamp(float(engine_last_pkt), tz=dt_timezone.utc)
+            else:
+                last_pkt_dt = None
         else:
             pkts_rx = int(self._synthetic_packets_received)
             pkts_rej = int(self._packets_rejected)
             pkts_acc = max(0, pkts_rx - pkts_rej)
             iface = self.interface
+            last_pkt_dt = self._last_packet_at
 
         flows_created = 0
         flows_reaped = 0
@@ -583,17 +663,32 @@ class LiveCaptureCoordinator:
         q_m = self.live_queue.get_metrics() if isinstance(self.live_queue, InferenceQueue) else None
         w_m = self.live_worker.get_metrics() if isinstance(self.live_worker, LiveInferenceWorker) else None
 
+        hb_ts = _m(w_m, "last_heartbeat_timestamp", None)
+        hb_iso = (
+            datetime.fromtimestamp(float(hb_ts), tz=dt_timezone.utc).isoformat()
+            if isinstance(hb_ts, (int, float))
+            else None
+        )
+        worker_running = bool(
+            isinstance(self.live_worker, LiveInferenceWorker) and self.live_worker.is_alive()
+        )
+        inf_success = int(_m(w_m, "inference_success", 0))
+        benign_skipped = int(_m(w_m, "benign_skipped", 0))
+        inf_failures = int(_m(w_m, "inference_failures", 0))
+        pers_failures = int(_m(w_m, "persistence_failures", 0))
+
         npcap_info = self.preflight_native_capture(self.interface)["npcap_status"]
 
         return {
             "session_id": self._session_id,
             "capture_source": self.capture_source,
+            "inference_mode": self.inference_mode,
             "status": self._status,
             "running": self._status == CaptureLifecycleState.RUNNING,
             "interface": iface,
             "started_at": self._started_at.isoformat() if self._started_at else None,
             "stopped_at": self._stopped_at.isoformat() if self._stopped_at else None,
-            "last_packet_at": self._last_packet_at.isoformat() if self._last_packet_at else None,
+            "last_packet_at": last_pkt_dt.isoformat() if last_pkt_dt else None,
             "last_health_check_at": timezone.now().isoformat(),
             "captured_packets": pkts_rx,
             "packets_received": pkts_rx,
@@ -603,13 +698,22 @@ class LiveCaptureCoordinator:
             "flows_generated": flows_created,
             "flows_expired": flows_reaped,
             "active_flows": active_flows_count,
+            "queue_configured": isinstance(self.live_queue, InferenceQueue),
+            "queue_capacity": self.live_queue.maxsize if isinstance(self.live_queue, InferenceQueue) else None,
             "queue_depth": int(_m(q_m, "current_depth", 0)),
             "queue_high_water_mark": int(_m(q_m, "max_depth", 0)),
             "dropped_count": int(_m(q_m, "dropped_count", 0)),
             "batches_processed": int(_m(w_m, "batches_processed", 0)),
+            "items_dequeued": int(_m(w_m, "items_dequeued", 0)),
+            "inference_success": inf_success + benign_skipped,
+            "inference_failures": inf_failures,
+            "persistence_failures": pers_failures,
+            "benign_skipped": benign_skipped,
             "detections_persisted": int(_m(w_m, "detections_persisted", 0)),
-            "failures_count": int(_m(w_m, "inference_failures", 0)) + int(_m(w_m, "persistence_failures", 0)),
+            "failures_count": inf_failures + pers_failures,
             "retried_count": int(_m(w_m, "total_retried", 0)),
+            "worker_running": worker_running,
+            "worker_last_heartbeat_at": hb_iso,
             "unprocessed_remaining": self._last_unprocessed_remaining,
             "last_error": sanitize_client_error(self._last_error),
             "npcap_status": npcap_info,

@@ -6,8 +6,13 @@
 2. **No Proven Zero-Day Detection Performance:**
    While P3 implements unsupervised Isolation Forest and One-Class SVM in `AnomalyLab`, these are explicitly marked **experimental**, excluded from supervised live deployment, and do not constitute a validated zero-day detector.
 
-3. **Native Npcap Packet Reception Not Validated:**
-   `LiveCaptureCoordinator.preflight_native_capture()` confirms Npcap is installed and enumerates 57 interfaces on Windows, but live packet reception requires elevated Windows administrator privileges and has not been validated in this non-elevated environment.
+3. **Native Npcap Hardware Validation Scope Limitations:**
+   Native packet reception (`36,331` packets received and accepted, `0` rejected) and live supervised inference (`379` flows generated, `379` flows dequeued, `379` successful inferences, `379` `BENIGN` predictions skipped, `0` inference failures, `0` queue drops) have been verified on one Windows Wi-Fi adapter (`Realtek RTL8852BE WiFi 6 802.11ax PCIe Adapter`, `native_npcap`, `live` mode) during a bounded 120-second test. Remaining hardware validation boundaries:
+   - Only one host and one Wi-Fi adapter were tested.
+   - Only benign traffic was observed (`0` persisted threat detections).
+   - Malicious native threat detection was not demonstrated in this run.
+   - Long-duration stability and high-throughput stress testing were not evaluated.
+   - Zero-day detection was not evaluated.
 
 4. **P6 Threat Response Is Simulation Only (`REAL NETWORK ENFORCEMENT NOT IMPLEMENTED`):**
    All P6 actions (`SIMULATE_BLOCK_SOURCE`, `SIMULATE_QUARANTINE_FLOW`, `SIMULATE_RATE_LIMIT_SOURCE`, `SIMULATE_MONITOR_ONLY`) are evaluated inside `LabPolicySimulator` against `capture_source='synthetic_lab'` sessions only. No Windows Firewall, `netsh`, Npcap, router, or OS network-blocking commands are executed.

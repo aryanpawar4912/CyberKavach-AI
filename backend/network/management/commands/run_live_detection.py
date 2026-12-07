@@ -103,10 +103,54 @@ class Command(BaseCommand):
                 )
 
         capture_source = options.get("source") or CaptureSource.NATIVE_NPCAP
-        interface = options.get("interface")
+        raw_interface = options.get("interface")
         bpf_filter = options.get("bpf_filter") or "ip or ip6"
         shutdown_timeout = int(options.get("shutdown_timeout", 5))
         duration = int(options.get("duration", 0))
+
+        if capture_source == CaptureSource.NATIVE_NPCAP:
+            iface_query = (raw_interface or "").strip()
+            if not iface_query:
+                raise CommandError(
+                    "Native capture (--source native_npcap) requires a non-empty --interface. "
+                    "Run with --preflight to list and verify available interfaces."
+                )
+            available = PacketCaptureEngine.list_interfaces()
+            if isinstance(available, list):
+                query_lower = iface_query.lower()
+                matched = next(
+                    (
+                        item for item in available
+                        if (
+                            (item.get("name") or "").lower() == query_lower
+                            or (item.get("description") or "").lower() == query_lower
+                            or (item.get("win_name") or "").lower() == query_lower
+                            or (item.get("device") or "").lower() == query_lower
+                            or (item.get("guid") and str(item.get("guid")).lower() == query_lower)
+                        )
+                    ),
+                    None,
+                )
+                if matched is None:
+                    raise CommandError(
+                        f"Requested native capture interface '{iface_query}' could not be resolved "
+                        "among available interfaces. Run with --preflight to inspect valid interfaces."
+                    )
+                resolved = PacketCaptureEngine.resolve_interface(iface_query)
+                interface = resolved if isinstance(resolved, str) and resolved else matched.get("device")
+            else:
+                resolved = PacketCaptureEngine.resolve_interface(iface_query)
+                if not resolved:
+                    raise CommandError(
+                        f"Requested native capture interface '{iface_query}' could not be resolved."
+                    )
+                interface = resolved
+            if not interface:
+                raise CommandError(
+                    f"Requested native capture interface '{iface_query}' resolved to an empty device."
+                )
+        else:
+            interface = raw_interface
 
         coordinator: Optional[LiveCaptureCoordinator] = None
         try:

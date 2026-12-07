@@ -78,11 +78,13 @@ class PacketCaptureEngine:
         self._is_running = False
         self._capture_stop_confirmed = True
         self._lock = threading.Lock()
+        self._stats_lock = threading.Lock()
 
         # Engine statistics
         self.packets_captured = 0
         self.bytes_captured = 0
         self.packets_dropped = 0
+        self.last_packet_at: Optional[float] = None
         self.start_time: Optional[float] = None
         self.stop_time: Optional[float] = None
         self.interface_used: Optional[str] = None
@@ -257,12 +259,17 @@ class PacketCaptureEngine:
 
             packet._payload_len = payload_len
 
-            # 2. Update packet and byte counts
-            self.packets_captured += 1
+            # 2. Update packet and byte counts + last packet timestamp thread-safely
+            now_ts = time.time()
+            ip_len = 0
             if packet.haslayer('IP'):
-                self.bytes_captured += len(packet['IP'])
+                ip_len = len(packet['IP'])
             elif packet.haslayer('IPv6'):
-                self.bytes_captured += len(packet['IPv6'])
+                ip_len = len(packet['IPv6'])
+            with self._stats_lock:
+                self.packets_captured += 1
+                self.bytes_captured += ip_len
+                self.last_packet_at = now_ts
 
             # 3. Aggregate into flow table
             self.flow_table.add_packet(packet)
@@ -299,6 +306,7 @@ class PacketCaptureEngine:
             self.packets_captured = 0
             self.bytes_captured = 0
             self.packets_dropped = 0
+            self.last_packet_at = None
             self.start_time = time.time()
             self.stop_time = None
 

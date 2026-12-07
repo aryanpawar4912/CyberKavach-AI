@@ -55,8 +55,14 @@ class LiveWorkerMetrics:
     throughput_fps: float = 0.0
     last_processed_timestamp: Optional[float] = None
     last_processed_flow_uuid: Optional[str] = None
+    last_heartbeat_timestamp: Optional[float] = None
     total_retried: int = 0
     is_degraded: bool = False
+
+    @property
+    def total_successful_inferences(self) -> int:
+        """Total successful inferences across both threat detections and skipped BENIGN flows."""
+        return self.inference_success + self.benign_skipped
 
 
 class LiveInferenceWorker:
@@ -113,6 +119,7 @@ class LiveInferenceWorker:
         self._recent_latencies: collections.deque = collections.deque(maxlen=1000)
         self._last_processed_timestamp: Optional[float] = None
         self._last_processed_flow_uuid: Optional[str] = None
+        self._last_heartbeat_timestamp: Optional[float] = None
         self._total_retried = 0
 
     # ---------------------------------------------------------------------
@@ -185,6 +192,7 @@ class LiveInferenceWorker:
                 throughput_fps=round(throughput, 2),
                 last_processed_timestamp=self._last_processed_timestamp,
                 last_processed_flow_uuid=self._last_processed_flow_uuid,
+                last_heartbeat_timestamp=self._last_heartbeat_timestamp,
                 total_retried=self._total_retried,
             )
 
@@ -193,8 +201,12 @@ class LiveInferenceWorker:
     # ---------------------------------------------------------------------
     def _run(self) -> None:
         self._start_monotonic = time.monotonic()
+        with self._lock:
+            self._last_heartbeat_timestamp = time.time()
         try:
             while self._is_running:
+                with self._lock:
+                    self._last_heartbeat_timestamp = time.time()
                 if self._adaptive_batching and hasattr(self._queue, "dequeue_batch"):
                     batch = self._queue.dequeue_batch(
                         max_batch_size=self._max_batch_size,

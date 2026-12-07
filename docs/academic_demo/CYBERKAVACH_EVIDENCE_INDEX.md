@@ -13,6 +13,7 @@
 - [CYBERKAVACH_DEMO_GUIDE.md](./CYBERKAVACH_DEMO_GUIDE.md) — Setup, role routes & demonstration procedure
 - [CYBERKAVACH_DEMO_SCRIPT.md](./CYBERKAVACH_DEMO_SCRIPT.md) — 12–15 minute academic walkthrough script
 - [CYBERKAVACH_LIMITATIONS.md](./CYBERKAVACH_LIMITATIONS.md) — Scope boundaries & known limitations
+- [CYBERKAVACH_NATIVE_LIVE_CAPTURE_VALIDATION.md](./CYBERKAVACH_NATIVE_LIVE_CAPTURE_VALIDATION.md) — Sanitized native Wi-Fi hardware capture & live inference validation report
 - [CYBERKAVACH_SYNOPSIS_TRACEABILITY.md](./CYBERKAVACH_SYNOPSIS_TRACEABILITY.md) — Official VIT synopsis objective traceability matrix
 
 ## 3. Included Automated Test Suites (`backend/tests/`)
@@ -31,7 +32,8 @@
 - **Frontend Lint & Build (P11):** `npm run lint` (`oxlint`, `0` errors); `npm run build` (`vite build`, `✓ built in 1.58s`).
 - **Dependency Audits (P10.2 / P11):** `npm audit --json` (`0` vulnerabilities across `339` dependencies, `cross-spawn@7.1.1` override); `pip-audit 2.10.1` (`0` vulnerabilities, `0` skipped across `99` `requirements.txt` entries, `44` `backend/venv/Lib/site-packages` entries, and `100` active `pip list` entries).
 - **Browser E2E Evidence:** P6 3-role E2E validation, P8 3-role integration sweep, P9 governance/explainability check, P10 smoke check, and P11 Mermaid SVG render verification *(optional session screenshots archived separately outside the core source distribution under `demo_recordings/`)*.
-- **Manual / CLI Verification:** `manage.py check`, `manage.py makemigrations --check --dry-run`, `manage.py manage_retention --dry-run`, `manage.py backup_cyberkavach`, `manage.py verify_backup_restore` (SQLite), and `LiveCaptureCoordinator.preflight_native_capture()` (57 Windows interfaces enumerated; native reception unverified without elevated privileges).
+- **Manual / CLI Verification:** `manage.py check`, `manage.py makemigrations --check --dry-run`, `manage.py manage_retention --dry-run`, `manage.py backup_cyberkavach`, `manage.py verify_backup_restore` (SQLite), and `LiveCaptureCoordinator.preflight_native_capture()` (historical non-elevated preflight baseline: 57 Windows interfaces enumerated; native reception was unverified prior to the later elevated hardware run).
+- **Manual Hardware Validation (Windows Wi-Fi Native Capture):** Bounded 120-second elevated `native_npcap` capture on `Realtek RTL8852BE WiFi 6 802.11ax PCIe Adapter` in `live` inference mode (`STOPPED` cleanly): `36,331` packets received/accepted (`0` rejected), `379` flows generated/dequeued, `379` successful inferences (`379` `BENIGN` skipped, `0` inference failures, `0` queue drops, `0` persistence failures, `0` persisted threat detections). See [CYBERKAVACH_NATIVE_LIVE_CAPTURE_VALIDATION.md](./CYBERKAVACH_NATIVE_LIVE_CAPTURE_VALIDATION.md).
 - **Mocked Checks:** PostgreSQL `pg_dump` / `pg_restore` restore verification via mocked `subprocess.run` (`test_p7_security_backup_retention.py`).
 
 ## 5. Internal Engineering & Phase Reports *(Retained Outside Public Core Distribution)*

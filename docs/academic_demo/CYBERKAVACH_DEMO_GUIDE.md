@@ -11,7 +11,7 @@
 - **OS:** Windows 10/11 (local development uses SQLite; production configuration supports PostgreSQL via `DATABASE_URL`)
 - **Python:** `3.14.3` (verified in `backend\venv\Scripts\python.exe`)
 - **Node.js & npm:** Node `v24.13.0`, npm `11.6.2` (`frontend\node_modules\`)
-- **Optional Native Capture Driver:** Npcap (for native interface enumeration; live packet reception requires elevated privileges and is **not** required for the academic demonstration)
+- **Optional Native Capture Driver:** Npcap (for native capture; live native packet reception requires **elevated Windows Administrator privileges**, explicit Wi-Fi interface selection via `--interface`, and both `ML_INFERENCE_ENABLED=True` and `ML_LIVE_MODE_ENABLED=True`, and is **not** required for the standard `synthetic_lab` academic demonstration)
 
 ## 2. Environment & Database Preparation
 1. **Verify Backend Checks & Migrations:**
@@ -33,6 +33,7 @@
    - `SECRET_KEY` (Django secret key; dev fallback only when `DEBUG=True`)
    - `DATABASE_URL` (optional; defaults to `sqlite:///backend/db.sqlite3`)
    - `ML_INFERENCE_ENABLED` (`True` in local dev when `DEBUG=True`, `False` in tests unless overridden)
+   - `ML_LIVE_MODE_ENABLED` (`False` by default; must be explicitly set to `True` alongside `ML_INFERENCE_ENABLED=True` to enable live supervised ML inference during capture)
    - `CYBERKAVACH_BACKUP_DIR` (backup root outside repo)
    - `RETENTION_DAYS_DETECTIONS`, `RETENTION_DAYS_LIVE_DETECTIONS`, `RETENTION_DAYS_RESOLVED_ALERTS`, `RETENTION_DAYS_CLOSED_INCIDENTS`, `RETENTION_DAYS_CAPTURE_SESSIONS`, `RETENTION_DAYS_RESPONSE_ACTIONS`
 
@@ -60,6 +61,16 @@ Open `http://localhost:5173/login` and sign in using provisioned role accounts (
 2. Investigator alert claiming/triage, incident escalation, experimental anomaly lab inspection, and P6 dry-run / queue approval.
 3. Administrator P5 model governance (SHA-256 verification, approval, activation, rollback) and P6 response approval, lab simulation, and rollback (`SIMULATED RESPONSE — NO REAL NETWORK BLOCKING`).
 4. Audit logs and P7 backup/retention CLI verification.
+
+### Optional Native Live Capture (Elevated CLI)
+Live native Npcap capture is started from an **elevated Windows Administrator shell** using the Django management command (the React monitoring UI displays persisted `CaptureSession` and queue metrics, and does not elevate privileges or start CLI native capture sessions):
+```powershell
+$env:ML_INFERENCE_ENABLED = "True"
+$env:ML_LIVE_MODE_ENABLED = "True"
+cd backend
+.\venv\Scripts\python.exe manage.py run_live_detection --preflight --interface "Wi-Fi"
+.\venv\Scripts\python.exe manage.py run_live_detection --source native_npcap --interface "Wi-Fi" --duration 120
+```
 
 ## 6. Shutdown Procedure
 1. Stop Vite (`Ctrl+C` in Terminal 2) and Django (`Ctrl+C` in Terminal 1).

@@ -193,12 +193,29 @@ SECURE_HSTS_PRELOAD = not DEBUG
 DATA_UPLOAD_MAX_MEMORY_SIZE = 52428800
 FILE_UPLOAD_MAX_MEMORY_SIZE = 52428800
 
+def _parse_bool_env(name: str, default: bool = False) -> bool:
+    """Parse a boolean environment variable strictly, rejecting invalid values."""
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == '':
+        return default
+    val = raw.strip().lower()
+    if val in ('1', 'true', 'yes', 'on', 't'):
+        return True
+    if val in ('0', 'false', 'no', 'off', 'f'):
+        return False
+    raise ImproperlyConfigured(
+        f"Invalid boolean value {raw!r} for environment variable {name}. "
+        "Expected one of: true/false, 1/0, yes/no, on/off."
+    )
+
+
 _RUNNING_TESTS = 'test' in sys.argv or 'unittest' in sys.modules or 'pytest' in sys.modules
 ML_INFERENCE_ENABLED = os.getenv(
     'ML_INFERENCE_ENABLED',
     'False' if (_RUNNING_TESTS or not DEBUG) else 'True',
 ).strip().lower() in ('true', '1', 't')
 ML_SHADOW_MODE_ENABLED = False
+ML_LIVE_MODE_ENABLED = _parse_bool_env('ML_LIVE_MODE_ENABLED', default=False)
 
 
 # Email Configuration
