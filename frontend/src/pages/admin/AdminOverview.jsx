@@ -134,7 +134,7 @@ export default function AdminOverview() {
       </div>
 
       {/* 10 Core Metrics Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
         <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28] hover:border-[#19E6A0]/30 transition-all">
           <div className="flex items-center justify-between text-[#718279] mb-2">
             <span className="text-[11px] font-mono uppercase tracking-wider">Total Users</span>
@@ -189,7 +189,7 @@ export default function AdminOverview() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
         <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
           <div className="flex items-center justify-between text-[#718279] mb-2">
             <span className="text-[11px] font-mono uppercase tracking-wider">Platform Health</span>

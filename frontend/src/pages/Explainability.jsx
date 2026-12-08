@@ -135,11 +135,11 @@ export default function Explainability() {
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#070D0B] text-[#E7F0EA]">
       {/* Top Header */}
-      <header className="flex items-center justify-between border-b border-[#1E2E28] px-5 py-3 flex-shrink-0 bg-[#0A100D]">
-        <div>
-          <h1 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
-            <span>Explainability & SHAP Engine</span>
-            <span className="px-2 py-0.5 rounded-full bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0] text-xs font-mono font-medium">
+      <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-[#1E2E28] px-4 sm:px-5 py-3 flex-shrink-0 bg-[#0A100D]">
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold text-white tracking-tight flex flex-wrap items-center gap-2">
+            <span>Explainability &amp; SHAP Engine</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0] text-xs font-mono font-medium whitespace-nowrap">
               TreeExplainer v0.54
             </span>
           </h1>
@@ -149,11 +149,11 @@ export default function Explainability() {
         </div>
 
         {/* Mode Switcher */}
-        <div className="flex items-center p-1 rounded-lg bg-[#0E1512] border border-[#1E2E28]">
+        <div className="flex flex-wrap items-center p-1 rounded-lg bg-[#0E1512] border border-[#1E2E28] self-start lg:self-auto max-w-full">
           <button
             type="button"
             onClick={() => setActiveMode('local')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
               activeMode === 'local'
                 ? 'bg-[#19E6A0]/15 text-[#19E6A0] border border-[#19E6A0]/30 font-semibold shadow-[0_0_10px_rgba(25,230,160,0.15)]'
                 : 'text-[#718279] hover:text-white border border-transparent'
@@ -165,7 +165,7 @@ export default function Explainability() {
           <button
             type="button"
             onClick={() => setActiveMode('global')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
               activeMode === 'global'
                 ? 'bg-[#35C7B8]/15 text-[#35C7B8] border border-[#35C7B8]/30 font-semibold shadow-[0_0_10px_rgba(53,199,184,0.15)]'
                 : 'text-[#718279] hover:text-white border border-transparent'
@@ -189,9 +189,9 @@ export default function Explainability() {
       )}
 
       {!loading && !error && records.length > 0 && (
-        <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="flex flex-col lg:flex-row min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
           {/* Section A: Detection Selector Sidebar */}
-          <aside className="w-80 sm:w-96 overflow-y-auto border-r border-[#1E2E28] bg-[#0A100D]/70 flex-shrink-0">
+          <aside className="w-full lg:w-80 xl:w-96 max-h-64 lg:max-h-none overflow-y-auto border-b lg:border-b-0 lg:border-r border-[#1E2E28] bg-[#0A100D]/70 flex-shrink-0">
             <div className="border-b border-[#1E2E28] px-4 py-2.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-[#718279] flex items-center justify-between">
               <span>Detection Records</span>
               <span className="text-[#19E6A0]">{records.length} Verified</span>
@@ -242,7 +242,7 @@ export default function Explainability() {
           </aside>
 
           {/* Main Inspection Viewport */}
-          <main className="flex-1 overflow-y-auto p-5 space-y-5 bg-[#070D0B]">
+          <div className="flex-1 min-w-0 lg:overflow-y-auto p-4 sm:p-5 space-y-5 bg-[#070D0B]">
             {selectedRecord && activeMode === 'local' && (
               <>
                 {/* Section B: Prediction Summary Card */}
@@ -575,7 +575,7 @@ export default function Explainability() {
                 </div>
               </div>
             )}
-          </main>
+          </div>
         </div>
       )}
     </div>

@@ -9,13 +9,14 @@ import {
   LogOut,
   User,
   Settings,
+  Menu,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 
 export default function Topbar({ onRefresh }) {
   const { user, logout } = useAuth();
-  const { notifications, systemStatus } = useApp();
+  const { notifications, systemStatus, setMobileNavOpen } = useApp();
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -74,8 +75,16 @@ export default function Topbar({ onRefresh }) {
 
   return (
     <header className="app-topbar soc-topbar h-topbar flex items-center justify-between gap-3 px-4 bg-bg-secondary border-b border-border flex-shrink-0 z-30">
-      {/* Left: Identity, Environment & Search */}
-      <div className="flex items-center gap-3 min-w-0">
+      {/* Left: Mobile Menu, Identity, Environment & Search */}
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(true)}
+          className="md:hidden p-1.5 rounded-lg border border-border bg-bg-card text-text-secondary hover:text-text-primary"
+          aria-label="Open navigation menu"
+        >
+          <Menu size={16} />
+        </button>
         <div className="flex items-center gap-2 min-w-0">
           <Shield size={17} className="text-accent-emerald flex-shrink-0" strokeWidth={1.75} />
           <span className="text-sm font-semibold text-text-primary tracking-tight truncate">
@@ -89,7 +98,7 @@ export default function Topbar({ onRefresh }) {
         {/* Detection-history search */}
         <form
           onSubmit={handleSearch}
-          className="hidden md:flex items-center gap-2 bg-bg-primary border border-border rounded-md px-2.5 py-1.5 w-52 lg:w-64 focus-within:border-accent-emerald/60 transition-colors"
+          className="hidden lg:flex items-center gap-2 bg-bg-primary border border-border rounded-md px-2.5 py-1.5 w-48 xl:w-64 focus-within:border-accent-emerald/60 transition-colors"
         >
           <Search size={12} className="text-text-muted flex-shrink-0" />
           <input

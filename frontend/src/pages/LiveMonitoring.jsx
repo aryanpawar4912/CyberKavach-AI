@@ -11,6 +11,8 @@ import MonitoringStats from '../components/monitoring/MonitoringStats';
 import TrafficChart from '../components/monitoring/TrafficChart';
 import DetectionFeed from '../components/monitoring/DetectionFeed';
 import DetectionEscalationModal from '../components/monitoring/DetectionEscalationModal';
+import BehavioralAlertsPanel from '../components/monitoring/BehavioralAlertsPanel';
+import CapturePipelineStrip from '../components/monitoring/CapturePipelineStrip';
 
 const TIME_WINDOWS = [
   { label: '15M', minutes: 15 },
@@ -35,6 +37,8 @@ export default function LiveMonitoring() {
   const [totalDetectionsCount, setTotalDetectionsCount] = useState(0);
   const [captureStatus, setCaptureStatus] = useState(null);
   const [queueMetrics, setQueueMetrics] = useState(null);
+  const [behavioralAlerts, setBehavioralAlerts] = useState([]);
+  const [behavioralTotalCount, setBehavioralTotalCount] = useState(0);
 
   // State: Telemetry and Lifecycle UI
   const [loading, setLoading] = useState(true);
@@ -128,7 +132,7 @@ export default function LiveMonitoring() {
         listParams.predicted_class = selectedClass;
       }
 
-      const [statsData, detectionsData, capData, qData] = await Promise.all([
+      const [statsData, detectionsData, capData, qData, behData] = await Promise.all([
         detectionService.getLiveDetectionStats(
           { window_minutes: selectedWindow },
           { signal: controller.signal }
@@ -139,6 +143,7 @@ export default function LiveMonitoring() {
         ),
         networkService.monitorStatus({ signal: controller.signal }).catch(() => null),
         networkService.queueMetrics({ signal: controller.signal }).catch(() => null),
+        networkService.behavioralAlerts({ window_minutes: selectedWindow }, { signal: controller.signal }).catch(() => null),
       ]);
 
       if (isMountedRef.current && currentRequestId === requestIdRef.current) {
@@ -147,6 +152,8 @@ export default function LiveMonitoring() {
         setTotalDetectionsCount(detectionsData.count || 0);
         setCaptureStatus(capData);
         setQueueMetrics(qData);
+        setBehavioralAlerts(behData?.results || []);
+        setBehavioralTotalCount(behData?.total_count || 0);
         setError(null);
         setLastUpdated(new Date());
       }
@@ -311,7 +318,14 @@ export default function LiveMonitoring() {
         <LoadingState message="Connecting to live detection telemetry pipeline…" size="lg" />
       ) : (
         <>
-          {/* ── 2. Telemetry KPI Metric Cards ── */}
+          {/* ── 2. Honest Capture & Inference Pipeline Telemetry ── */}
+          <CapturePipelineStrip
+            captureStatus={captureStatus}
+            queueMetrics={queueMetrics}
+            behavioralTotalCount={behavioralTotalCount}
+          />
+
+          {/* ── 3. Telemetry KPI Metric Cards ── */}
           <MonitoringStats stats={stats} />
 
           {/* ── 3. Traffic & Distribution Visualizations ── */}
@@ -340,6 +354,13 @@ export default function LiveMonitoring() {
             onCopy={handleCopy}
             escalatingUuid={escalatingUuid}
             onEscalate={handleEscalateFlow}
+          />
+
+          {/* ── 4b. Behavioral PortScan Heuristic Alerts (Non-ML) ── */}
+          <BehavioralAlertsPanel
+            alerts={behavioralAlerts}
+            totalCount={behavioralTotalCount}
+            selectedWindow={selectedWindow}
           />
         </>
       )}

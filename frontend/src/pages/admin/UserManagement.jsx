@@ -456,13 +456,15 @@ export default function UserManagement() {
                       </td>
                     </tr>
                   ) : (
-                    invitations.map((inv) => (
+                    invitations.map((inv) => {
+                      const effStatus = inv.effective_status || inv.status;
+                      return (
                       <tr key={inv.id} className="hover:bg-[#131E19]/50 transition-colors">
                         <td className="py-3 px-4 font-medium text-white">{inv.email}</td>
 
-                        <td className="py-3 px-4">{roleBadge(inv.role)}</td>
+                        <td className="py-3 px-4">{roleBadge(inv.role || 'investigator')}</td>
 
-                        <td className="py-3 px-4 text-[#8FA39A] font-mono text-[11px]">{inv.invited_by || 'Admin'}</td>
+                        <td className="py-3 px-4 text-[#8FA39A] font-mono text-[11px]">{inv.invited_by_username || inv.invited_by || 'Admin'}</td>
 
                         <td className="py-3 px-4 text-[#8FA39A] font-mono text-[11px]">
                           {new Date(inv.created_at).toLocaleString()}
@@ -475,19 +477,19 @@ export default function UserManagement() {
                         <td className="py-3 px-4">
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-medium ${
-                              inv.status === 'pending'
+                              effStatus === 'pending'
                                 ? 'bg-[#FFB703]/15 text-[#FFB703] border border-[#FFB703]/30'
-                                : inv.status === 'accepted'
+                                : effStatus === 'accepted'
                                 ? 'bg-[#19E6A0]/15 text-[#19E6A0] border border-[#19E6A0]/30'
                                 : 'bg-[#FF4D4D]/15 text-[#FF4D4D] border border-[#FF4D4D]/30'
                             }`}
                           >
-                            {inv.status.toUpperCase()}
+                            {effStatus.toUpperCase()}
                           </span>
                         </td>
 
                         <td className="py-3 px-4 text-right">
-                          {inv.status === 'pending' && (
+                          {effStatus === 'pending' && (
                             <button
                               onClick={() => handleRevokeInvite(inv.id)}
                               className="px-2.5 py-1 rounded bg-[#FF4D4D]/10 hover:bg-[#FF4D4D]/20 text-[#FF4D4D] border border-[#FF4D4D]/30 text-[11px] font-medium transition-all cursor-pointer"
@@ -497,7 +499,8 @@ export default function UserManagement() {
                           )}
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>

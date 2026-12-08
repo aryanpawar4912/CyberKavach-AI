@@ -222,7 +222,7 @@ export default function InvestigationQueue() {
       )}
 
       {/* Tabs Row */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#1E2E28]">
+      <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-[#1E2E28]">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -269,7 +269,7 @@ export default function InvestigationQueue() {
               setSeverityFilter(e.target.value);
               setPage(1);
             }}
-            className="h-9 px-3 rounded-lg bg-[#0A100D] border border-[#1E2E28] text-xs text-white focus:outline-none focus:border-[#19E6A0]/50"
+            className="py-2 px-3 rounded-lg bg-[#0A100D] border border-[#1E2E28] text-xs text-white focus:outline-none focus:border-[#19E6A0]/50"
           >
             <option value="">All Severities</option>
             <option value="critical">Critical</option>

@@ -1,4 +1,5 @@
 import re
+from django.utils import timezone
 from rest_framework import serializers
 from django.contrib.auth.models import User
 
@@ -102,15 +103,36 @@ class InvestigatorInviteCreateSerializer(serializers.Serializer):
 class InvestigatorInvitationListSerializer(serializers.ModelSerializer):
     from .models import InvestigatorInvitation
     invited_by_username = serializers.CharField(source='invited_by.username', read_only=True)
+    role = serializers.SerializerMethodField()
+    effective_status = serializers.SerializerMethodField()
+    is_expired = serializers.SerializerMethodField()
 
     class Meta:
         from .models import InvestigatorInvitation
         model = InvestigatorInvitation
         fields = (
             'id', 'email', 'username', 'full_name', 'department',
-            'invited_by_username', 'status', 'created_at', 'expires_at', 'accepted_at'
+            'invited_by_username', 'role', 'status', 'effective_status', 'is_expired',
+            'created_at', 'expires_at', 'accepted_at'
         )
         read_only_fields = fields
+
+    def get_role(self, obj):
+        return 'investigator'
+
+    def get_is_expired(self, obj):
+        from .models import InvitationStatus
+        return bool(
+            obj.status == InvitationStatus.PENDING
+            and obj.expires_at is not None
+            and obj.expires_at <= timezone.now()
+        )
+
+    def get_effective_status(self, obj):
+        from .models import InvitationStatus
+        if self.get_is_expired(obj):
+            return InvitationStatus.EXPIRED
+        return obj.status
 
 
 class InvestigatorAcceptSerializer(serializers.Serializer):

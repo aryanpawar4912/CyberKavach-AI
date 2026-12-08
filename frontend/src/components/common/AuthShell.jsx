@@ -65,8 +65,8 @@ export default function AuthShell({
           </Link>
 
           {/* Mobile Gateway Status Pill */}
-          <div className="lg:hidden flex items-center gap-2 px-3 py-1 rounded-full bg-[#0E1713]/90 border border-[#1E2E28] text-[10px] font-mono text-[#8FA39A]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#19E6A0] animate-pulse" />
+          <div className="lg:hidden flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0E1713]/90 border border-[#1E2E28] text-[10px] font-mono text-[#8FA39A] whitespace-nowrap shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#19E6A0] animate-pulse shrink-0" />
             <span className="text-[#19E6A0]">GATEWAY ACTIVE</span>
           </div>
         </header>
@@ -92,7 +92,7 @@ export default function AuthShell({
       {/* =========================================================================
           RIGHT HALF: Full-Bleed Authentication Station (50% on Desktop)
           ========================================================================= */}
-      <div className="relative z-10 w-full lg:w-1/2 flex flex-col justify-between bg-gradient-to-bl from-[#091510] via-[#07110D] to-[#040A08] overflow-y-auto">
+      <div className="relative z-10 w-full lg:w-1/2 flex flex-col justify-between bg-gradient-to-bl from-[#091510] via-[#07110D] to-[#040A08] lg:overflow-y-auto">
         {/* Top SOC Status Badge */}
         <div className="hidden lg:flex items-center justify-end p-6 lg:p-8 shrink-0">
           <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0E1713]/90 border border-[#1E2E28] text-[11px] font-mono text-[#8FA39A] shadow-sm">

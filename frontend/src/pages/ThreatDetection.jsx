@@ -213,18 +213,18 @@ export default function ThreatDetection() {
   return (
     <div className="flex flex-col h-full overflow-hidden bg-bg-primary text-text-primary">
       {/* Header */}
-      <div className="px-5 py-3 border-b border-border flex items-center justify-between flex-shrink-0 bg-bg-secondary/30">
-        <div>
+      <div className="px-4 sm:px-5 py-3 border-b border-border flex flex-wrap items-center justify-between gap-3 flex-shrink-0 bg-bg-secondary/30">
+        <div className="min-w-0">
           <h1 className="text-base font-semibold text-text-primary flex items-center gap-2">
-            Threat Detection Engine
-            <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald animate-pulse" />
+            <span>Threat Detection Engine</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald animate-pulse shrink-0" />
           </h1>
           <p className="text-2xs text-text-muted">
             Batch ML classifier evaluating network flow telemetry against trained decision boundaries
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="px-2.5 py-1 rounded text-2xs bg-bg-card border border-border text-accent-cyan flex items-center gap-1 font-mono">
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="px-2.5 py-1 rounded text-2xs bg-bg-card border border-border text-accent-cyan flex items-center gap-1 font-mono whitespace-nowrap">
             <Cpu size={12} /> BATCH INFERENCE
           </span>
         </div>

@@ -20,6 +20,7 @@ import { adminService } from '../../services/adminService';
 
 export default function InvestigatorManagement() {
   const [invitations, setInvitations] = useState([]);
+  const [userStats, setUserStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -44,9 +45,13 @@ export default function InvestigatorManagement() {
       const params = {};
       if (statusFilter !== 'all') params.status = statusFilter;
       if (searchTerm) params.search = searchTerm;
-      const res = await adminService.getInvitations(params);
+      const [res, statsRes] = await Promise.all([
+        adminService.getInvitations(params),
+        adminService.getUserStats(),
+      ]);
       // res may be paginated ({ results: [...] }) or array
       setInvitations(Array.isArray(res) ? res : res.results || []);
+      setUserStats(statsRes || null);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to load investigator invitations.');
     } finally {
@@ -103,9 +108,10 @@ export default function InvestigatorManagement() {
   };
 
   const totalInvites = invitations.length;
-  const pendingCount = invitations.filter((i) => i.status === 'pending').length;
-  const acceptedCount = invitations.filter((i) => i.status === 'accepted').length;
-  const revokedCount = invitations.filter((i) => i.status === 'revoked').length;
+  const pendingCount = userStats?.pending_invitations ?? invitations.filter((i) => (i.effective_status || i.status) === 'pending').length;
+  const acceptedCount = userStats?.accepted_invitations ?? invitations.filter((i) => (i.effective_status || i.status) === 'accepted').length;
+  const activeInvestigatorsCount = userStats?.investigators ?? acceptedCount;
+  const revokedCount = (userStats ? (userStats.revoked_invitations ?? 0) + (userStats.expired_invitations ?? 0) : invitations.filter((i) => ['revoked', 'expired'].includes(i.effective_status || i.status)).length);
 
   return (
     <div className="space-y-6">
@@ -135,7 +141,7 @@ export default function InvestigatorManagement() {
       </div>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
           <div className="text-[11px] font-mono text-[#718279] uppercase tracking-wider mb-1">
             Total Issued
@@ -154,10 +160,10 @@ export default function InvestigatorManagement() {
 
         <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
           <div className="text-[11px] font-mono text-[#718279] uppercase tracking-wider mb-1">
-            Activated Operators
+            Active Investigators
           </div>
-          <div className="text-2xl font-bold font-mono text-[#19E6A0]">{acceptedCount}</div>
-          <div className="text-[10px] text-[#A4B8AC] mt-1">Active Investigators</div>
+          <div className="text-2xl font-bold font-mono text-[#19E6A0]">{activeInvestigatorsCount}</div>
+          <div className="text-[10px] text-[#A4B8AC] mt-1">{acceptedCount} Accepted Invitations</div>
         </div>
 
         <div className="p-4 rounded-xl bg-[#0E1512] border border-[#1E2E28]">
@@ -196,7 +202,7 @@ export default function InvestigatorManagement() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-[#141E19] border border-[#1E2E28] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none"
+              className="bg-[#141E19] border border-[#1E2E28] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none whitespace-nowrap min-w-[130px]"
             >
               <option value="all">All Statuses</option>
               <option value="pending">Pending</option>
@@ -260,24 +266,29 @@ export default function InvestigatorManagement() {
                       </div>
                     </td>
                     <td className="py-3 px-4">
+                      {(() => {
+                        const effStatus = inv.effective_status || inv.status;
+                        return (
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase ${
-                          inv.status === 'pending'
+                          effStatus === 'pending'
                             ? 'bg-[#F5B942]/10 border border-[#F5B942]/30 text-[#F5B942]'
-                            : inv.status === 'accepted'
+                            : effStatus === 'accepted'
                             ? 'bg-[#19E6A0]/10 border border-[#19E6A0]/30 text-[#19E6A0]'
                             : 'bg-[#FF5D68]/10 border border-[#FF5D68]/30 text-[#FF5D68]'
                         }`}
                       >
-                        {inv.status === 'pending' && <Clock size={10} />}
-                        {inv.status === 'accepted' && <CheckCircle2 size={10} />}
-                        {inv.status === 'revoked' && <XCircle size={10} />}
-                        <span>{inv.status}</span>
+                        {effStatus === 'pending' && <Clock size={10} />}
+                        {effStatus === 'accepted' && <CheckCircle2 size={10} />}
+                        {(effStatus === 'revoked' || effStatus === 'expired') && <XCircle size={10} />}
+                        <span>{effStatus}</span>
                       </span>
+                        );
+                      })()}
                     </td>
                     <td className="py-3 px-4">
                       <span className="text-[#19E6A0] bg-[#19E6A0]/10 border border-[#19E6A0]/25 px-2 py-0.5 rounded text-[10px] uppercase font-bold">
-                        {inv.role_assigned || 'INVESTIGATOR'}
+                        {inv.role || inv.role_assigned || 'INVESTIGATOR'}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-[#A4B8AC]">
@@ -287,7 +298,7 @@ export default function InvestigatorManagement() {
                       {new Date(inv.expires_at).toLocaleDateString()}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      {inv.status === 'pending' ? (
+                      {(inv.effective_status || inv.status) === 'pending' ? (
                         <div className="flex items-center justify-end gap-2">
                           {inv.token && (
                             <button

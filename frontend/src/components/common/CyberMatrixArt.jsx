@@ -177,12 +177,12 @@ export default function CyberMatrixArt() {
         </svg>
 
         {/* Status Bar under operative */}
-        <div className="w-full mt-3 sm:mt-5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#0E1A15]/85 border border-[#19E6A0]/30 backdrop-blur-md flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-[#8FA39A]">
-          <span className="flex items-center gap-1.5 text-[#19E6A0]">
-            <span className="w-2 h-2 rounded-full bg-[#19E6A0] animate-pulse" />
+        <div className="w-full mt-3 sm:mt-5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#0E1A15]/85 border border-[#19E6A0]/30 backdrop-blur-md flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] sm:text-[11px] font-mono text-[#8FA39A]">
+          <span className="flex items-center gap-1.5 text-[#19E6A0] whitespace-nowrap">
+            <span className="w-2 h-2 rounded-full bg-[#19E6A0] animate-pulse shrink-0" />
             OPERATOR ACCESS: READY
           </span>
-          <span className="text-[#35C7B8]">SYSTEM STATUS: ONLINE</span>
+          <span className="text-[#35C7B8] whitespace-nowrap">SYSTEM STATUS: ONLINE</span>
         </div>
       </div>
     </div>

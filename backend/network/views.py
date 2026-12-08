@@ -72,8 +72,8 @@ class NetworkTopologyView(APIView):
         columns = 4
         for index, address in enumerate(sorted(hosts)):
             positions[address] = {
-                'x': (index % columns) * 210,
-                'y': (index // columns) * 140,
+                'x': (index % columns) * 360,
+                'y': (index // columns) * 190,
             }
 
         nodes = []

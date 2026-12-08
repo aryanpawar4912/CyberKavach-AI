@@ -38,16 +38,16 @@ export default function Reports() {
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <div className="px-4 py-2.5 border-b border-border flex items-center justify-between flex-shrink-0">
-        <div>
+      <div className="px-4 py-3 border-b border-border flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 flex-shrink-0">
+        <div className="min-w-0">
           <h1 className="text-lg font-semibold text-text-primary">Reports</h1>
           <p className="text-2xs text-text-muted">Dataset and detection summaries</p>
         </div>
-        <div className="flex items-center gap-2">
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="ck-input py-1 w-36" />
-          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="ck-input py-1 w-36" />
-          <button onClick={fetchSummary} className="ck-btn">Apply</button>
-          <button onClick={handleExport} disabled={exporting} className="ck-btn-primary flex items-center gap-1.5 disabled:opacity-40">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="ck-input py-1 flex-1 min-w-[130px] sm:flex-none sm:w-36" />
+          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="ck-input py-1 flex-1 min-w-[130px] sm:flex-none sm:w-36" />
+          <button onClick={fetchSummary} className="ck-btn whitespace-nowrap">Apply</button>
+          <button onClick={handleExport} disabled={exporting} className="ck-btn-primary flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40">
             <Download size={11} />{exporting ? 'Exporting…' : 'Export CSV'}
           </button>
         </div>
@@ -59,7 +59,7 @@ export default function Reports() {
 
         {summary && (
           <>
-            <div className="grid grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {[
                 { label: 'Total Records', value: summary.total_records?.toLocaleString() },
                 { label: 'Benign', value: summary.benign?.toLocaleString() },

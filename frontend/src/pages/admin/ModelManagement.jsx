@@ -224,28 +224,28 @@ export default function ModelManagement() {
             )}
           </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 text-xs font-mono">
-          <div>
-            <span className="text-[#718279] text-[10px] block">Held-Out Obs-Weighted Accuracy (validation_metrics.json)</span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 pt-3 text-xs font-mono">
+          <div className="min-w-0">
+            <span className="text-[#718279] text-[10px] block break-words">Held-Out Obs-Weighted Accuracy (validation_metrics.json)</span>
             <span className="text-[#19E6A0] font-bold">{benchmark?.accuracy != null ? `${(benchmark.accuracy * 100).toFixed(2)}%` : '—'}</span>
           </div>
-          <div>
-            <span className="text-[#718279] text-[10px] block">Held-Out Obs-Weighted F1 (validation_metrics.json)</span>
+          <div className="min-w-0">
+            <span className="text-[#718279] text-[10px] block break-words">Held-Out Obs-Weighted F1 (validation_metrics.json)</span>
             <span className="text-white font-bold">{benchmark?.f1_score != null ? `${(benchmark.f1_score * 100).toFixed(2)}%` : '—'}</span>
           </div>
-          <div>
+          <div className="min-w-0">
             <span className="text-[#718279] text-[10px] block">Feature Contract</span>
             <span className="text-white">{benchmark?.features?.length || 8} Canonical Features</span>
           </div>
-          <div>
+          <div className="min-w-0">
             <span className="text-[#718279] text-[10px] block">Target Taxonomy</span>
-            <span className="text-[#35C7B8]">{(benchmark?.target_classes || []).join(', ')}</span>
+            <span className="text-[#35C7B8] break-words">{(benchmark?.target_classes || []).join(', ')}</span>
           </div>
         </div>
       </div>
 
       {/* Candidate & Trained Models Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {loading ? (
           <div className="col-span-2 py-12 text-center text-[#718279]">
             <div className="w-6 h-6 border-2 border-[#1E2E28] border-t-[#19E6A0] rounded-full animate-spin mx-auto mb-2" />
@@ -282,7 +282,7 @@ export default function ModelManagement() {
                   </div>
 
                   {/* Metrics Grid */}
-                  <div className="grid grid-cols-4 gap-2 my-3 text-center">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-3 text-center">
                     <div className="p-2 rounded-lg bg-[#070D0B] border border-[#1E2E28]">
                       <span className="text-[10px] font-mono text-[#718279] block">Accuracy</span>
                       <span className="text-xs font-mono font-bold text-white">

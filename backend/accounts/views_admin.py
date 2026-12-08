@@ -90,6 +90,15 @@ class AdminUserStatsView(APIView):
             status=InvitationStatus.PENDING,
             expires_at__gt=now
         ).count()
+        accepted_invitations = InvestigatorInvitation.objects.filter(
+            status=InvitationStatus.ACCEPTED
+        ).count()
+        expired_invitations = InvestigatorInvitation.objects.filter(
+            Q(status=InvitationStatus.EXPIRED) | Q(status=InvitationStatus.PENDING, expires_at__lte=now)
+        ).count()
+        revoked_invitations = InvestigatorInvitation.objects.filter(
+            status=InvitationStatus.REVOKED
+        ).count()
 
         return Response({
             'total_users': total_users,
@@ -100,6 +109,9 @@ class AdminUserStatsView(APIView):
             'active_accounts': active_accounts,
             'active_users': active_accounts,
             'pending_invitations': pending_invitations,
+            'accepted_invitations': accepted_invitations,
+            'expired_invitations': expired_invitations,
+            'revoked_invitations': revoked_invitations,
         })
 
 
@@ -147,10 +159,18 @@ class AdminInvitationListView(APIView):
     pagination_class = BoundedPageNumberPagination
 
     def get(self, request):
+        now = timezone.now()
         qs = InvestigatorInvitation.objects.all().select_related('invited_by').order_by('-created_at')
-        status_param = request.query_params.get('status', '').strip()
-        if status_param:
+        status_param = request.query_params.get('status', '').strip().lower()
+        if status_param == InvitationStatus.PENDING:
+            qs = qs.filter(status=InvitationStatus.PENDING, expires_at__gt=now)
+        elif status_param == InvitationStatus.EXPIRED:
+            qs = qs.filter(Q(status=InvitationStatus.EXPIRED) | Q(status=InvitationStatus.PENDING, expires_at__lte=now))
+        elif status_param:
             qs = qs.filter(status=status_param)
+        search_param = request.query_params.get('search', '').strip()
+        if search_param:
+            qs = qs.filter(Q(email__icontains=search_param) | Q(full_name__icontains=search_param) | Q(username__icontains=search_param))
 
         paginator = self.pagination_class()
         page = paginator.paginate_queryset(qs, request, view=self)

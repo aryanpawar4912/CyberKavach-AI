@@ -12,6 +12,7 @@ import AlertQueue from '../components/alerts/AlertQueue';
 import AlertDetailPanel from '../components/alerts/AlertDetailPanel';
 import AlertClosureDialog from '../components/alerts/AlertClosureDialog';
 import ThreatResponsePanel from '../components/response/ThreatResponsePanel';
+import AttackTimelinePanel from '../components/alerts/AttackTimelinePanel';
 
 const SEVERITIES = ['', 'critical', 'high', 'medium', 'warning', 'low'];
 const STATUSES = [
@@ -324,7 +325,7 @@ export default function SecurityAlerts() {
   };
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-bg-primary text-text-primary p-4 md:p-6 space-y-4">
+    <div className="flex flex-col min-h-full bg-bg-primary text-text-primary p-4 md:p-6 space-y-4">
       {/* ── 1. Top Header Bar ── */}
       <AlertsHeader
         systemStatus={systemStatus}
@@ -375,9 +376,9 @@ export default function SecurityAlerts() {
       />
 
       {/* ── 4. Main Work Area: Queue & Detail Workspace ── */}
-      <div className="flex-1 flex overflow-hidden gap-3 min-h-0">
+      <div className="flex flex-col lg:flex-row gap-3 min-h-[280px]">
         {/* Alerts Table Queue */}
-        <div className={`flex flex-col overflow-hidden ${selected ? 'w-full lg:w-3/5' : 'w-full'}`}>
+        <div className={`flex flex-col min-w-0 ${selected ? 'w-full lg:w-3/5' : 'w-full'}`}>
           {loading && <LoadingState message="Fetching security alerts queue…" />}
           {error && <ErrorState message={error} onRetry={fetchAlerts} />}
           {!loading && !error && (
@@ -443,6 +444,9 @@ export default function SecurityAlerts() {
 
       {/* ── 6. P6 Safe Threat Response Simulation (Investigator View) ── */}
       <ThreatResponsePanel roleMode="investigator" />
+
+      {/* ── 7. Unified IP Attack Timeline ── */}
+      <AttackTimelinePanel />
     </div>
   );
 }

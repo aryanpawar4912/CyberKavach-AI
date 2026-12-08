@@ -282,6 +282,38 @@ class ObservabilityAndBenignVisibilityTests(TestCase):
         self.assertEqual(st_data["inference_success"], 15)
         self.assertTrue(st_data["worker_running"])
 
+    def test_stale_worker_heartbeat_reported_as_stale_degraded(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        CaptureSession.objects.create(
+            session_id="sess-stale-hb-1",
+            capture_source=CaptureSource.NATIVE_NPCAP,
+            status=CaptureLifecycleState.RUNNING,
+            is_active=True,
+            interface_name=r"\Device\NPF_{WIFI}",
+            inference_mode=CaptureInferenceMode.LIVE,
+            queue_configured=True,
+            queue_capacity=5000,
+            worker_running=True,
+            worker_last_heartbeat_at=timezone.now() - timedelta(seconds=30),
+        )
+        q_res = self.client.get(reverse("monitor-queue-metrics"))
+        self.assertEqual(q_res.status_code, status.HTTP_200_OK)
+        data = q_res.json()
+        self.assertEqual(data["worker_health"], "stale")
+        self.assertEqual(data["status"], "degraded")
+        self.assertTrue(data["is_degraded"])
+
+    def test_dashboard_summary_includes_real_live_telemetry(self):
+        dash_res = self.client.get(reverse("dashboard-summary"))
+        self.assertEqual(dash_res.status_code, status.HTTP_200_OK)
+        data = dash_res.json()
+        self.assertIn("live_telemetry", data)
+        self.assertIn("live_detections_total", data["live_telemetry"])
+        self.assertIn("behavioral_portscan_alerts_total", data["live_telemetry"])
+        self.assertIn("active_live_model", data["live_telemetry"])
+
 class LiveWorkerBenignAndPersistenceTests(TransactionTestCase):
     def test_benign_and_non_benign_counters_and_persistence(self):
         queue = InferenceQueue(maxsize=32)

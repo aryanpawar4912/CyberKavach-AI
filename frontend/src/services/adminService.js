@@ -110,6 +110,53 @@ export const adminService = {
     const res = await api.post('/model-governance/rollback/', payload);
     return res.data;
   },
+
+  async listBackups() {
+    const res = await api.get('/admin/backups/');
+    return res.data;
+  },
+
+  async createBackup(includeArtifacts = false) {
+    const res = await api.post('/admin/backups/create/', { include_artifacts: includeArtifacts });
+    return res.data;
+  },
+
+  async verifyBackup(backupId) {
+    const res = await api.post(`/admin/backups/${encodeURIComponent(backupId)}/verify/`);
+    return res.data;
+  },
+
+  async downloadBackup(backupId) {
+    const res = await api.get(`/admin/backups/${encodeURIComponent(backupId)}/download/`, {
+      responseType: 'blob',
+    });
+    return res.data;
+  },
+
+  async validateBackupRestore(backupId) {
+    const res = await api.post(`/admin/backups/${encodeURIComponent(backupId)}/restore-validate/`, {
+      confirm_isolated_validation: true,
+    });
+    return res.data;
+  },
+
+  async getBackupRetention() {
+    const res = await api.get('/admin/backups/retention/');
+    return res.data;
+  },
+
+  async updateBackupRetention(payload) {
+    const res = await api.patch('/admin/backups/retention/', payload);
+    return res.data;
+  },
+
+  async pruneBackups({ dryRun = true, confirmPrune = false } = {}) {
+    const res = await api.post('/admin/backups/retention/prune/', {
+      dry_run: dryRun,
+      confirm_prune: confirmPrune,
+    });
+    return res.data;
+  },
 };
 
 export default adminService;

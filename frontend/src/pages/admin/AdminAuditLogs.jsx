@@ -24,8 +24,16 @@ export default function AdminAuditLogs() {
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [outcomeFilter, setOutcomeFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+
+  const AUDIT_CATEGORIES = [
+    { id: 'all', label: 'All' },
+    { id: 'auth', label: 'Auth' },
+    { id: 'backups', label: 'Backups' },
+    { id: 'governance', label: 'User Governance' },
+  ];
 
   // Selected Log Drawer
   const [selectedLog, setSelectedLog] = useState(null);
@@ -37,6 +45,7 @@ export default function AdminAuditLogs() {
       const params = { page: currentPage };
       if (searchTerm) params.search = searchTerm;
       if (outcomeFilter !== 'all') params.outcome = outcomeFilter;
+      if (categoryFilter !== 'all') params.category = categoryFilter;
       const res = await adminService.getAuditLogs(params);
       if (res.results) {
         setLogs(res.results);
@@ -55,7 +64,7 @@ export default function AdminAuditLogs() {
 
   useEffect(() => {
     fetchAuditLogs();
-  }, [currentPage, outcomeFilter]);
+  }, [currentPage, outcomeFilter, categoryFilter]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -76,14 +85,14 @@ export default function AdminAuditLogs() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0E1512] border border-[#1E2E28] text-xs font-mono text-[#A4B8AC]">
-          <Lock size={13} className="text-[#19E6A0]" />
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0E1512] border border-[#1E2E28] text-xs font-mono text-[#A4B8AC] whitespace-nowrap shrink-0 self-start lg:self-auto">
+          <Lock size={13} className="text-[#19E6A0] shrink-0" />
           <span>WORM COMPLIANT // APPEND-ONLY</span>
         </div>
       </div>
 
       {/* Security Immutability Notice Banner */}
-      <div className="p-4 rounded-xl bg-[#0A100D] border border-[#1E2E28] flex items-center justify-between gap-4">
+      <div className="p-4 rounded-xl bg-[#0A100D] border border-[#1E2E28] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
           <Shield size={20} className="text-[#19E6A0] flex-shrink-0" />
           <div className="text-xs text-[#A4B8AC]">
@@ -101,6 +110,35 @@ export default function AdminAuditLogs() {
           <RefreshCw size={13} className={refreshing ? 'animate-spin text-[#19E6A0]' : ''} />
           <span>Refresh</span>
         </button>
+      </div>
+
+      {/* Category Quick Filter Chips */}
+      <div
+        role="group"
+        aria-label="Audit event category filters"
+        className="flex flex-wrap items-center gap-2"
+      >
+        {AUDIT_CATEGORIES.map((cat) => {
+          const isActive = categoryFilter === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => {
+                setCategoryFilter(cat.id);
+                setCurrentPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all cursor-pointer border ${
+                isActive
+                  ? 'bg-[#19E6A0]/15 text-[#19E6A0] border-[#19E6A0]/40 font-semibold shadow-glow-sm'
+                  : 'bg-[#0E1512] text-[#A4B8AC] border-[#1E2E28] hover:text-white hover:border-[#35C7B8]/40'
+              }`}
+            >
+              {cat.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Search and Filters */}
@@ -133,7 +171,7 @@ export default function AdminAuditLogs() {
                 setOutcomeFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="bg-[#141E19] border border-[#1E2E28] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none"
+              className="bg-[#141E19] border border-[#1E2E28] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none whitespace-nowrap min-w-[130px]"
             >
               <option value="all">All Outcomes</option>
               <option value="success">Success</option>

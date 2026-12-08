@@ -79,6 +79,7 @@ class PacketCaptureEngine:
         self._capture_stop_confirmed = True
         self._lock = threading.Lock()
         self._stats_lock = threading.Lock()
+        self.portscan_detector: Optional[Any] = None
 
         # Engine statistics
         self.packets_captured = 0
@@ -273,6 +274,11 @@ class PacketCaptureEngine:
 
             # 3. Aggregate into flow table
             self.flow_table.add_packet(packet)
+
+            # 3b. Optional non-blocking behavioral TCP SYN PortScan observation
+            detector = getattr(self, "portscan_detector", None)
+            if detector is not None:
+                detector.observe_packet(packet)
 
             # 4. Invoke optional caller callback
             if self._custom_prn is not None:

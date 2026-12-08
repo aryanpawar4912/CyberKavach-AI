@@ -71,6 +71,7 @@ cd backend
 .\venv\Scripts\python.exe manage.py run_live_detection --preflight --interface "Wi-Fi"
 .\venv\Scripts\python.exe manage.py run_live_detection --source native_npcap --interface "Wi-Fi" --duration 120
 ```
+During live or `synthetic_lab` capture, initial TCP SYN port scans (`>= 8` distinct destination ports from one source IP to one target IP within `10.0s`) are detected independently by the deterministic `BehavioralPortScanDetector` (`behavioral_portscan_heuristic`) and displayed in a separate **Behavioral PortScan Heuristic Alerts** panel on `/investigator/live-monitoring` without altering Random Forest v2 ML totals.
 
 ## 6. Shutdown Procedure
 1. Stop Vite (`Ctrl+C` in Terminal 2) and Django (`Ctrl+C` in Terminal 1).

@@ -36,27 +36,30 @@ export default function MonitoringHeader({
   const activeStatus = statusMeta[systemStatus] || statusMeta.checking;
 
   return (
-    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-border bg-bg-secondary/40 p-4 rounded-lg border">
-      <div>
+    <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-4 border-b border-border bg-bg-secondary/40 p-4 rounded-lg border min-w-0">
+      <div className="min-w-0">
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="w-8 h-8 rounded-md bg-accent-emerald-dim/50 border border-border-accent flex items-center justify-center text-accent-emerald shadow-glow-sm">
             <Radio size={16} className="animate-pulse text-accent-emerald" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <h1 className="text-lg md:text-xl font-display font-semibold text-text-primary tracking-tight">
                 Live Network Threat Telemetry
               </h1>
-              <span className="font-mono text-[10px] px-2 py-0.5 rounded border border-accent-emerald/30 bg-accent-emerald-dim/40 text-accent-emerald uppercase tracking-wider">
+              <span className="font-mono text-[10px] px-2 py-0.5 rounded border border-accent-emerald/30 bg-accent-emerald-dim/40 text-accent-emerald uppercase tracking-wider whitespace-nowrap">
                 {captureLabel}
               </span>
               {captureStatus?.interface && (
-                <span className="font-mono text-[10px] px-2 py-0.5 rounded border border-border bg-bg-card text-text-muted">
+                <span
+                  title={captureStatus.interface}
+                  className="font-mono text-[10px] px-2 py-0.5 rounded border border-border bg-bg-card text-text-muted max-w-full truncate"
+                >
                   IFACE: {captureStatus.interface}
                 </span>
               )}
               {queueMetrics?.queue_configured && (
-                <span className="font-mono text-[10px] px-2 py-0.5 rounded border border-border bg-bg-card text-text-muted">
+                <span className="font-mono text-[10px] px-2 py-0.5 rounded border border-border bg-bg-card text-text-muted whitespace-nowrap">
                   Q: {queueMetrics.current_queue_depth ?? 0}/{queueMetrics.queue_capacity ?? 5000} · DROP: {queueMetrics.total_rejected ?? 0}
                 </span>
               )}

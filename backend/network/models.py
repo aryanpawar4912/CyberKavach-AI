@@ -93,3 +93,108 @@ class CaptureSession(models.Model):
 
     def __str__(self):
         return f"CaptureSession({self.session_id}, {self.capture_source}, {self.status})"
+
+
+class BehavioralPortScanAlert(models.Model):
+    """
+    Persisted behavioral TCP SYN PortScan heuristic alert.
+
+    Strictly separated from ML LiveDetection records: carries explicit
+    provenance ('behavioral_portscan_heuristic') and zero fabricated ML metrics.
+    """
+
+    event_uuid = models.UUIDField(unique=True, default=uuid.uuid4, editable=False)
+    capture_session = models.ForeignKey(
+        CaptureSession,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='behavioral_portscan_alerts',
+    )
+    provenance = models.CharField(
+        max_length=64,
+        default='behavioral_portscan_heuristic',
+        db_index=True,
+    )
+    category = models.CharField(max_length=32, default='PortScan')
+    source_ip = models.CharField(max_length=64, db_index=True)
+    destination_ip = models.CharField(max_length=64, db_index=True)
+    distinct_port_count = models.IntegerField()
+    destination_ports = models.JSONField(default=list, blank=True)
+    window_seconds = models.FloatField(default=10.0)
+    threshold = models.IntegerField(default=8)
+    detected_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        app_label = 'network'
+        ordering = ['-detected_at']
+
+    def __str__(self):
+        return (
+            f"BehavioralPortScanAlert({self.source_ip} -> {self.destination_ip}, "
+            f"ports={self.distinct_port_count}, provenance={self.provenance})"
+        )
+
+
+class PcapReplayStatus(models.TextChoices):
+    UPLOADED = 'UPLOADED', 'Uploaded'
+    RUNNING = 'RUNNING', 'Running'
+    PAUSED = 'PAUSED', 'Paused'
+    COMPLETED = 'COMPLETED', 'Completed'
+    STOPPED = 'STOPPED', 'Stopped'
+    FAILED = 'FAILED', 'Failed'
+
+
+class PcapReplaySession(models.Model):
+    """
+    Isolated offline PCAP/PCAPNG replay session for Investigator triage & academic demos.
+    Strictly separated from CaptureSession, LiveDetection, and BehavioralPortScanAlert.
+    """
+
+    session_id = models.UUIDField(unique=True, default=uuid.uuid4, editable=False)
+    created_by = models.ForeignKey(
+        'auth.User',
+        on_delete=models.CASCADE,
+        related_name='pcap_replay_sessions',
+    )
+    original_filename = models.CharField(max_length=255)
+    file_format = models.CharField(max_length=16)  # 'pcap' | 'pcapng'
+    file_size_bytes = models.BigIntegerField(default=0)
+    file_sha256 = models.CharField(max_length=64, blank=True, default='')
+    temp_file_path = models.CharField(max_length=512, blank=True, default='')
+    provenance_label = models.CharField(
+        max_length=128,
+        default='OFFLINE PCAP REPLAY — NOT NATIVE LIVE TRAFFIC',
+    )
+
+    status = models.CharField(
+        max_length=24,
+        choices=PcapReplayStatus.choices,
+        default=PcapReplayStatus.UPLOADED,
+        db_index=True,
+    )
+    speed_multiplier = models.FloatField(default=1.0)
+    total_packets_in_file = models.IntegerField(default=0)
+    packets_processed = models.IntegerField(default=0)
+    flows_generated = models.IntegerField(default=0)
+    inference_success = models.IntegerField(default=0)
+    inference_failures = models.IntegerField(default=0)
+    benign_skipped = models.IntegerField(default=0)
+
+    capture_start_at = models.DateTimeField(null=True, blank=True)
+    capture_end_at = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class_distribution = models.JSONField(default=dict, blank=True)
+    ml_detections = models.JSONField(default=list, blank=True)
+    behavioral_alerts = models.JSONField(default=list, blank=True)
+    error_message = models.TextField(blank=True, default='')
+
+    class Meta:
+        app_label = 'network'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"PcapReplaySession({self.session_id}, {self.original_filename}, {self.status})"

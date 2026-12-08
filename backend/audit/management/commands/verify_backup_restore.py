@@ -1,19 +1,27 @@
+import re
 from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 
 from audit.backup_service import (
     BackupError,
+    get_default_backup_root,
     restore_isolated_postgresql_backup,
     restore_isolated_sqlite_backup,
     verify_backup_manifest,
 )
+
+SAFE_BACKUP_ID_RE = re.compile(r"^cyberkavach_backup_[0-9]{8}_[0-9]{6}(?:_[A-Za-z0-9_-]{1,24})?$")
 
 
 class Command(BaseCommand):
     help = "Verify a CyberKavach backup manifest and perform an isolated SQLite or PostgreSQL recovery test."
 
     def add_arguments(self, parser):
-        parser.add_argument("backup_dir", type=str, help="Path to the backup directory containing manifest.json.")
+        parser.add_argument(
+            "backup_dir",
+            type=str,
+            help="Backup ID inside the configured backup directory or path to the backup directory containing manifest.json.",
+        )
         parser.add_argument(
             "--target-db-path",
             type=str,
@@ -28,7 +36,11 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        bdir = Path(options["backup_dir"])
+        raw_arg = options["backup_dir"].strip()
+        if SAFE_BACKUP_ID_RE.match(raw_arg):
+            bdir = (get_default_backup_root() / raw_arg).resolve()
+        else:
+            bdir = Path(raw_arg).expanduser()
         try:
             manifest = verify_backup_manifest(bdir)
             db_type = manifest.get("database_type")

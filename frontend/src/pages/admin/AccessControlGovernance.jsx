@@ -71,14 +71,14 @@ export default function AccessControlGovernance() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0E1512] border border-[#1E2E28] text-xs font-mono text-[#A4B8AC]">
-          <Lock size={13} className="text-[#19E6A0]" />
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0E1512] border border-[#1E2E28] text-xs font-mono text-[#A4B8AC] whitespace-nowrap shrink-0 self-start lg:self-auto">
+          <Lock size={13} className="text-[#19E6A0] shrink-0" />
           <span>RBAC POLICY: STRICT ENFORCEMENT</span>
         </div>
       </div>
 
       {/* 3 Role Definition Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Standard User */}
         <div className="p-5 rounded-xl bg-[#0E1512] border border-[#1E2E28] flex flex-col justify-between">
           <div>

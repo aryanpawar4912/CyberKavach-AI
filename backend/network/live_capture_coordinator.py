@@ -38,6 +38,11 @@ from machine_learning.live_worker import (
     unregister_active_worker,
 )
 from machine_learning.shadow_worker import ShadowInferenceWorker
+from .capture.behavioral_portscan_detector import (
+    BehavioralPortScanDetector,
+    DEFAULT_PORTSCAN_PORT_THRESHOLD,
+    DEFAULT_PORTSCAN_WINDOW_SECONDS,
+)
 from .capture.feature_extractor import FeatureExtractor
 from .capture.flow_table import FlowTable
 from .capture.inference_queue import (
@@ -53,7 +58,13 @@ from .capture.packet_capture import (
     PacketCaptureEngine,
     PacketCaptureError,
 )
-from network.models import CaptureInferenceMode, CaptureLifecycleState, CaptureSession, CaptureSource
+from network.models import (
+    BehavioralPortScanAlert,
+    CaptureInferenceMode,
+    CaptureLifecycleState,
+    CaptureSession,
+    CaptureSource,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -172,6 +183,8 @@ class LiveCaptureCoordinator:
         self.shadow_queue: Optional[InferenceQueue] = None
         self.live_worker: Optional[LiveInferenceWorker] = None
         self.shadow_worker: Optional[ShadowInferenceWorker] = None
+        self.portscan_detector: Optional[BehavioralPortScanDetector] = None
+        self._behavioral_alerts_persisted: int = 0
 
         self._started_at = None
         self._stopped_at = None
@@ -292,7 +305,39 @@ class LiveCaptureCoordinator:
             self._session_pk = session.pk
             return session
 
+    def _flush_behavioral_alerts(self) -> int:
+        """Drain emitted behavioral PortScan events and persist safely off the capture thread."""
+        if self.portscan_detector is None:
+            return 0
+        events = self.portscan_detector.drain_pending_events()
+        if not events:
+            return 0
+        rows = [
+            BehavioralPortScanAlert(
+                event_uuid=ev.event_uuid,
+                capture_session_id=self._session_pk,
+                provenance=ev.provenance,
+                category=ev.category,
+                source_ip=ev.source_ip,
+                destination_ip=ev.destination_ip,
+                distinct_port_count=ev.distinct_port_count,
+                destination_ports=list(ev.destination_ports),
+                window_seconds=ev.window_seconds,
+                threshold=ev.threshold,
+                detected_at=ev.detected_at,
+            )
+            for ev in events
+        ]
+        try:
+            BehavioralPortScanAlert.objects.bulk_create(rows, ignore_conflicts=True)
+            self._behavioral_alerts_persisted += len(rows)
+            return len(rows)
+        except Exception as exc:
+            logger.debug("Non-fatal error persisting BehavioralPortScanAlert rows: %s", exc)
+            return 0
+
     def _persist_session_state(self, *, is_active: Optional[bool] = None) -> None:
+        self._flush_behavioral_alerts()
         if self._session_pk is None:
             return
         snap = self.get_status_snapshot()
@@ -406,12 +451,23 @@ class LiveCaptureCoordinator:
                 register_active_queue("default", self.live_queue)
                 register_active_worker("default", self.live_worker)
 
+            self.portscan_detector = BehavioralPortScanDetector(
+                window_seconds=float(
+                    getattr(settings, "PORTSCAN_WINDOW_SECONDS", DEFAULT_PORTSCAN_WINDOW_SECONDS)
+                ),
+                threshold=int(
+                    getattr(settings, "PORTSCAN_PORT_THRESHOLD", DEFAULT_PORTSCAN_PORT_THRESHOLD)
+                ),
+            )
+            self._behavioral_alerts_persisted = 0
+
             if self.capture_source == CaptureSource.NATIVE_NPCAP:
                 self.engine = self._engine_cls(
                     flow_table=self.flow_table,
                     inference_queue=None,
                     shadow_worker=None,
                 )
+                self.engine.portscan_detector = self.portscan_detector
                 self.engine.start(
                     interface=self.interface,
                     bpf_filter=self.bpf_filter,
@@ -473,6 +529,8 @@ class LiveCaptureCoordinator:
                 if pkt.haslayer("Raw"):
                     del pkt["Raw"]
                 self.flow_table.add_packet(pkt)
+                if self.portscan_detector is not None:
+                    self.portscan_detector.observe_packet(pkt)
                 accepted += 1
                 self._last_packet_at = timezone.now()
             except Exception:
@@ -579,6 +637,9 @@ class LiveCaptureCoordinator:
                 self._last_unprocessed_remaining = int(self.live_queue.qsize())
             except Exception:
                 self._last_unprocessed_remaining = 0
+        self._flush_behavioral_alerts()
+        if self.portscan_detector is not None:
+            self.portscan_detector.reset()
         unregister_active_queue("default")
         unregister_active_worker("default")
         return shutdown_ok and producers_stopped
@@ -710,6 +771,7 @@ class LiveCaptureCoordinator:
             "persistence_failures": pers_failures,
             "benign_skipped": benign_skipped,
             "detections_persisted": int(_m(w_m, "detections_persisted", 0)),
+            "behavioral_portscan_alerts": self._behavioral_alerts_persisted,
             "failures_count": inf_failures + pers_failures,
             "retried_count": int(_m(w_m, "total_retried", 0)),
             "worker_running": worker_running,

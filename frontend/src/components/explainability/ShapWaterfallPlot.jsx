@@ -76,22 +76,18 @@ export default function ShapWaterfallPlot({
         </div>
       </div>
 
-      {/* Axis Scale Markers */}
-      <div className="relative h-5 mb-2 border-b border-[#1E2E28]/60 text-[10px] font-mono text-[#718279]">
-        <span className="absolute left-0 -bottom-1">{(minVal * 100).toFixed(0)}%</span>
-        <span
-          className="absolute -bottom-1 transform -translate-x-1/2 text-[#35C7B8] font-semibold"
-          style={{ left: `${getPercent(baseValue)}%` }}
-        >
+      {/* Probability Summary & Axis Scale Markers */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono mb-1.5">
+        <span className="text-[#35C7B8] font-semibold">
           E[f(x)] = {(baseValue * 100).toFixed(1)}%
         </span>
-        <span
-          className="absolute -bottom-1 transform -translate-x-1/2 text-[#19E6A0] font-semibold"
-          style={{ left: `${getPercent(predictedProbability)}%` }}
-        >
+        <span className="text-[#19E6A0] font-semibold">
           f(x) = {(predictedProbability * 100).toFixed(1)}%
         </span>
-        <span className="absolute right-0 -bottom-1">{(maxVal * 100).toFixed(0)}%</span>
+      </div>
+      <div className="flex items-center justify-between h-4 mb-2 border-b border-[#1E2E28]/60 text-[10px] font-mono text-[#718279]">
+        <span>{(minVal * 100).toFixed(0)}%</span>
+        <span>{(maxVal * 100).toFixed(0)}%</span>
       </div>
 
       {/* Waterfall Steps Stack */}
@@ -134,12 +130,16 @@ export default function ShapWaterfallPlot({
               }`}
             >
               {/* Feature Name & Value */}
-              <div className="w-48 sm:w-56 truncate font-mono text-[11px] text-white flex items-center justify-between pr-2">
+              <div className="w-36 sm:w-56 truncate font-mono text-[11px] text-white flex items-center justify-between pr-2 shrink-0">
                 <span className="truncate" title={step.feature}>
                   {step.feature}
                 </span>
                 <span className="text-[10px] text-[#718279] ml-1 flex-shrink-0">
-                  = {step.raw_value !== null ? String(step.raw_value) : 'N/A'}
+                  = {step.raw_value !== null && step.raw_value !== undefined
+                    ? (typeof step.raw_value === 'number'
+                        ? (Number.isInteger(step.raw_value) ? step.raw_value : Number(step.raw_value.toFixed(2)))
+                        : String(step.raw_value))
+                    : 'N/A'}
                 </span>
               </div>
 

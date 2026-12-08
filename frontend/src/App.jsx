@@ -45,6 +45,7 @@ const InvestigatorLayout = lazy(() => import('./components/layout/InvestigatorLa
 const InvestigatorOverview = lazy(() => import('./pages/investigator/InvestigatorOverview'));
 const InvestigationQueue = lazy(() => import('./pages/investigator/InvestigationQueue'));
 const AnomalyLab = lazy(() => import('./pages/investigator/AnomalyLab'));
+const PcapReplayLab = lazy(() => import('./pages/investigator/PcapReplayLab'));
 
 function PageLoadingFallback({ label = 'Loading SOC Workspace…' }) {
   return (
@@ -314,6 +315,14 @@ function AppRoutes() {
           element={
             <Suspense fallback={<PageLoadingFallback label="Loading Experimental Anomaly Lab…" />}>
               <AnomalyLab />
+            </Suspense>
+          }
+        />
+        <Route
+          path="pcap-replay"
+          element={
+            <Suspense fallback={<PageLoadingFallback label="Loading Offline PCAP Replay Lab…" />}>
+              <PcapReplayLab />
             </Suspense>
           }
         />

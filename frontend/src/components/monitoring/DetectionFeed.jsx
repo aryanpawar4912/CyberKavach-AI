@@ -52,8 +52,8 @@ export default function DetectionFeed({
         </div>
 
         {/* Attack Category Filter */}
-        <div className="flex items-center gap-1.5 bg-bg-card p-0.5 rounded-md border border-border text-2xs">
-          <span className="text-text-muted px-1.5 flex items-center gap-1 font-mono">
+        <div className="flex flex-wrap items-center gap-1.5 bg-bg-card p-1 rounded-md border border-border text-2xs max-w-full">
+          <span className="text-text-muted px-1.5 flex items-center gap-1 font-mono whitespace-nowrap">
             <Filter size={10} /> CLASS:
           </span>
           {predictedClasses.map((cls) => (
@@ -61,7 +61,7 @@ export default function DetectionFeed({
               key={cls}
               type="button"
               onClick={() => onSelectClass(cls)}
-              className={`px-2 py-0.5 rounded font-mono transition-colors ${
+              className={`px-2 py-0.5 rounded font-mono whitespace-nowrap transition-colors ${
                 selectedClass === cls
                   ? 'bg-accent-emerald text-bg-primary font-semibold'
                   : 'text-text-secondary hover:text-text-primary'

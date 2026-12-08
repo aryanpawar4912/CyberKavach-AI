@@ -60,19 +60,19 @@ export default function MonitoringStats({ stats }) {
   ];
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3">
       {cards.map((c) => {
         const Icon = c.icon;
         return (
           <div
             key={c.label}
-            className="ck-card p-3 border border-border bg-bg-card rounded-md flex flex-col justify-between hover:border-border-accent transition-colors"
+            className="ck-card p-3 border border-border bg-bg-card rounded-md flex flex-col justify-between hover:border-border-accent transition-colors min-w-0"
           >
-            <div className="flex items-center justify-between gap-1 text-text-muted">
-              <span className="font-mono text-[10px] tracking-wider text-text-muted font-semibold truncate">
+            <div className="flex items-start justify-between gap-2 text-text-muted">
+              <span className="font-mono text-[10px] tracking-wider text-text-muted font-semibold leading-snug">
                 {c.label}
               </span>
-              <div className={`p-1 rounded ${c.badgeBg} border ${c.badgeBorder} flex items-center justify-center`}>
+              <div className={`p-1 rounded ${c.badgeBg} border ${c.badgeBorder} flex items-center justify-center shrink-0`}>
                 <Icon size={12} className={c.color} />
               </div>
             </div>
@@ -81,7 +81,7 @@ export default function MonitoringStats({ stats }) {
               {c.value}
             </div>
 
-            <div className="text-[10px] text-text-muted truncate font-sans">
+            <div className="text-[10px] text-text-muted leading-snug font-sans">
               {c.sublabel}
             </div>
           </div>

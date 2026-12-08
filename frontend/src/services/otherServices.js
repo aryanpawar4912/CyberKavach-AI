@@ -21,6 +21,7 @@ export const alertService = {
   async history(id, config = {}) { return (await api.get(`/alerts/${id}/history/`, config)).data; },
   async analysts(config = {}) { return (await api.get('/alerts/analysts/', config)).data; },
   async fromDetection(data) { return (await api.post('/alerts/from-detection/', data)).data; },
+  async timeline(params = {}, config = {}) { return (await api.get('/alerts/timeline/', { ...config, params })).data; },
 };
 
 export const incidentService = {
@@ -28,6 +29,12 @@ export const incidentService = {
   async get(id) { return (await api.get(`/incidents/${id}/`)).data; },
   async create(data) { return (await api.post('/incidents/', data)).data; },
   async update(id, data) { return (await api.patch(`/incidents/${id}/`, data)).data; },
+  async exportDossier(id, exportFormat = 'json') {
+    return (await api.get(`/incidents/${id}/dossier/`, {
+      params: { export_format: exportFormat },
+      responseType: 'blob',
+    })).data;
+  },
 };
 
 export const networkService = {
@@ -35,6 +42,22 @@ export const networkService = {
   async nodeDetail(id) { return (await api.get(`/network/nodes/${id}/`)).data; },
   async monitorStatus(config = {}) { return (await api.get('/network/monitor/status/', config)).data; },
   async queueMetrics(config = {}) { return (await api.get('/network/monitor/queue-metrics/', config)).data; },
+  async deviceInterfaces(config = {}) { return (await api.get('/network/devices/interfaces/', config)).data; },
+  async discoverDevices(data = {}, config = {}) { return (await api.post('/network/devices/discover/', data, config)).data; },
+  async deviceStatus(config = {}) { return (await api.get('/network/devices/status/', config)).data; },
+  async behavioralAlerts(params = {}, config = {}) { return (await api.get('/network/behavioral-alerts/', { ...config, params })).data; },
+  async pcapReplaySessions(config = {}) { return (await api.get('/network/pcap-replay/sessions/', config)).data; },
+  async pcapReplayUpload(formData, config = {}) {
+    return (await api.post('/network/pcap-replay/upload/', formData, {
+      ...config,
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })).data;
+  },
+  async pcapReplayDetail(sessionId, config = {}) { return (await api.get(`/network/pcap-replay/sessions/${sessionId}/`, config)).data; },
+  async pcapReplayControl(sessionId, action, data = {}) {
+    return (await api.post(`/network/pcap-replay/sessions/${sessionId}/${action}/`, data)).data;
+  },
+  async pcapReplayDelete(sessionId) { return (await api.delete(`/network/pcap-replay/sessions/${sessionId}/`)).data; },
 };
 
 export const reportService = {

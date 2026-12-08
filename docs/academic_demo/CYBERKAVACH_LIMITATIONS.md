@@ -25,3 +25,6 @@
 
 7. **In-Memory Queue & Correlation Scope:**
    `InferenceQueue` and `LiveCaptureCoordinator` operate in-memory per process, and temporal correlation defaults to `'simulation'` mode (`TEMPORAL_CORRELATION_MODE='simulation'`).
+
+8. **Behavioral TCP SYN PortScan Heuristic Scope:**
+   The `BehavioralPortScanDetector` (`behavioral_portscan_heuristic`, default threshold `>= 8` distinct destination TCP ports per `(source_ip, destination_ip)` within a `10.0s` sliding monotonic window) is a deterministic rule-based heuristic operating independently of the pinned Random Forest v2 single-flow classifier. Because it is a heuristic rather than a benchmarked ML model, no detection accuracy or production effectiveness metrics are claimed without an evaluation dataset, and legitimate multi-port diagnostic/discovery tools could trigger false positives if they probe 8+ TCP ports on a single target within 10 seconds.

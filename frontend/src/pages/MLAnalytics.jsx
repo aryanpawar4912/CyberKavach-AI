@@ -143,14 +143,14 @@ export default function MLAnalytics() {
         </div>
 
         {/* Dataset selector */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-text-muted flex items-center gap-1">
-            <Database size={12} className="text-accent-emerald" /> Target Dataset:
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-text-muted flex items-center gap-1 whitespace-nowrap shrink-0">
+            <Database size={12} className="text-accent-emerald shrink-0" /> Target Dataset:
           </span>
           <select
             value={selectedDatasetId}
             onChange={(e) => handleDatasetChange(e.target.value)}
-            className="ck-input py-1 text-xs font-mono max-w-xs"
+            className="ck-input py-1 text-xs font-mono w-full sm:w-auto max-w-xs min-w-[160px]"
           >
             {datasets.map((d) => (
               <option key={d.id} value={d.id}>
@@ -307,15 +307,15 @@ export default function MLAnalytics() {
 
         {/* Feature Importance Panel */}
         <div className="ck-card p-4 border-[#1E2E28]">
-          <div className="flex items-center justify-between mb-3">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="min-w-0">
               <h2 className="ck-section-title">Random Forest Feature Importance</h2>
               <p className="text-2xs text-text-muted mt-0.5">
                 Relative Gini importance of individual packet attributes in classifying attack vectors
               </p>
             </div>
             {activeFeatureImportance.length > 0 && (
-              <span className="text-2xs text-accent-emerald bg-accent-emerald/10 border border-accent-emerald/30 px-2 py-0.5 rounded font-mono">
+              <span className="text-2xs text-accent-emerald bg-accent-emerald/10 border border-accent-emerald/30 px-2 py-0.5 rounded font-mono whitespace-nowrap shrink-0">
                 TOP {Math.min(10, activeFeatureImportance.length)} FEATURES
               </span>
             )}

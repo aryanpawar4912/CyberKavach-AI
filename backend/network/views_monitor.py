@@ -9,7 +9,8 @@ Provides endpoints:
   GET    /api/v1/network/monitor/queue-metrics/ – queue & worker observability metrics
 """
 
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
+from django.utils import timezone
 from rest_framework import status, views
 from rest_framework.response import Response
 
@@ -23,7 +24,13 @@ from .live_capture_coordinator import (
     LiveCaptureCoordinator,
     sanitize_client_error,
 )
-from network.models import CaptureInferenceMode, CaptureLifecycleState, CaptureSession, CaptureSource
+from network.models import (
+    BehavioralPortScanAlert,
+    CaptureInferenceMode,
+    CaptureLifecycleState,
+    CaptureSession,
+    CaptureSource,
+)
 
 # Backward-compatible non-starting reference for legacy import checks;
 # all monitoring endpoints delegate to LiveCaptureCoordinator and CaptureSession.
@@ -279,7 +286,14 @@ class QueueObservabilityView(views.APIView):
                     })
 
                 is_deg = active_session.dropped_count > 0
-                if active_session.worker_running:
+                hb_stale = False
+                if active_session.worker_running and active_session.worker_last_heartbeat_at:
+                    hb_stale = (timezone.now() - active_session.worker_last_heartbeat_at).total_seconds() > 15.0
+
+                if active_session.worker_running and hb_stale:
+                    worker_health = "stale"
+                    is_deg = True
+                elif active_session.worker_running:
                     worker_health = "running"
                 elif active_session.status == CaptureLifecycleState.STOPPED:
                     worker_health = "stopped"
@@ -420,4 +434,53 @@ class QueueObservabilityView(views.APIView):
             "last_successfully_processed_event": last_event,
             "recent_dropped_events": queue_inst.get_dropped_events(limit=10),
             "is_degraded": is_degraded,
+        })
+
+
+class BehavioralPortScanAlertListView(views.APIView):
+    """
+    GET /api/v1/network/behavioral-alerts/
+    Read-only listing of non-ML behavioral TCP SYN PortScan heuristic alerts.
+    Strictly separated from ML LiveDetection records.
+    """
+
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
+
+    def get(self, request):
+        raw_window = request.query_params.get("window_minutes", "60")
+        try:
+            window_minutes = int(raw_window)
+            if not (1 <= window_minutes <= 1440):
+                raise ValueError
+        except (TypeError, ValueError):
+            return Response(
+                {"error": "window_minutes must be an integer between 1 and 1440."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cutoff = timezone.now() - timedelta(minutes=window_minutes)
+        qs = BehavioralPortScanAlert.objects.filter(detected_at__gte=cutoff).order_by("-detected_at")
+        total_count = qs.count()
+        rows = list(qs[:100])
+
+        return Response({
+            "window_minutes": window_minutes,
+            "provenance": "behavioral_portscan_heuristic",
+            "total_count": total_count,
+            "results": [
+                {
+                    "event_uuid": str(r.event_uuid),
+                    "provenance": r.provenance,
+                    "category": r.category,
+                    "source_ip": r.source_ip,
+                    "destination_ip": r.destination_ip,
+                    "distinct_port_count": r.distinct_port_count,
+                    "destination_ports": r.destination_ports,
+                    "window_seconds": r.window_seconds,
+                    "threshold": r.threshold,
+                    "detected_at": r.detected_at.isoformat(),
+                    "session_id": r.capture_session.session_id if r.capture_session else None,
+                }
+                for r in rows
+            ],
         })

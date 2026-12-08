@@ -288,17 +288,17 @@ export default function InvestigatorOverview() {
       )}
 
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         {metricCards.map((card) => {
           const Icon = card.icon;
           return (
             <Link
               key={card.title}
               to={card.link}
-              className="p-3.5 rounded-xl bg-[#0A100D] border border-[#1E2E28] hover:border-[#35C7B8]/40 hover:bg-[#0E1512] transition-all group no-underline flex flex-col justify-between"
+              className="p-3.5 rounded-xl bg-[#0A100D] border border-[#1E2E28] hover:border-[#35C7B8]/40 hover:bg-[#0E1512] transition-all group no-underline flex flex-col justify-between min-w-0"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-[#718279] group-hover:text-[#A4B8AC] transition-colors truncate">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[11px] font-medium text-[#718279] group-hover:text-[#A4B8AC] transition-colors leading-snug">
                   {card.title}
                 </span>
                 <div
@@ -312,7 +312,7 @@ export default function InvestigatorOverview() {
                 <div className="text-2xl font-bold font-mono text-white tracking-tight">
                   {loading ? '—' : card.value}
                 </div>
-                <div className="text-[10px] text-[#718279] truncate mt-0.5">{card.sub}</div>
+                <div className="text-[10px] text-[#718279] leading-snug mt-0.5">{card.sub}</div>
               </div>
             </Link>
           );
@@ -441,8 +441,8 @@ export default function InvestigatorOverview() {
       </div>
 
       {/* Recent Alerts Quick Triage Table */}
-      <div className="p-4 rounded-xl bg-[#0A100D] border border-[#1E2E28]">
-        <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#1E2E28]">
+      <div className="p-4 rounded-xl bg-[#0A100D] border border-[#1E2E28] min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#1E2E28]">
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-white uppercase tracking-wider font-mono">
               Recent Alerts Ingestion

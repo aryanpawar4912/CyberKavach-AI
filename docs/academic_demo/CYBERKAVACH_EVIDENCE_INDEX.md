@@ -27,6 +27,7 @@
   - [test_p5_model_governance.py](../../backend/tests/test_p5_model_governance.py) — Non-auto-activating model approval, activation & rollback
   - [test_p6_safe_threat_response.py](../../backend/tests/test_p6_safe_threat_response.py) — `synthetic_lab` policy dry-run & `LabPolicySimulator` (no real firewall)
   - [test_p7_security_backup_retention.py](../../backend/tests/test_p7_security_backup_retention.py) — Privacy redaction, backup/restore verification & retention dry-run
+  - [test_behavioral_portscan_detector.py](../../backend/network/tests/test_behavioral_portscan_detector.py) — Deterministic behavioral TCP SYN PortScan heuristic (`>= 8` distinct ports / `10.0s`), `BehavioralPortScanAlert` API & ML separation
 
 ## 4. Verification Summary by Category
 - **Frontend Lint & Build (P11):** `npm run lint` (`oxlint`, `0` errors); `npm run build` (`vite build`, `✓ built in 1.58s`).

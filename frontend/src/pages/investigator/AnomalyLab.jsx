@@ -110,6 +110,24 @@ export default function AnomalyLab() {
   const fmtPct = (v) => (typeof v === 'number' ? `${(v * 100).toFixed(2)}%` : '—');
   const fmtNum = (v) => (typeof v === 'number' ? v.toFixed(4) : '—');
 
+  const handleExportResults = () => {
+    const payload = {
+      exported_at: new Date().toISOString(),
+      experimental_status: experimentalBanner,
+      threshold_level: thresholdLevel,
+      selected_dataset_id: selectedDatasetId || null,
+      models,
+      score_result: scoreResult,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cyberkavach-anomaly-experiment-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="p-5 space-y-5 bg-bg-primary text-text-primary min-h-full">
       {/* Experimental Warning Banner */}
@@ -125,41 +143,69 @@ export default function AnomalyLab() {
             </p>
           </div>
         </div>
-        <button
-          onClick={loadData}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0E1512] border border-[#1E2E28] hover:border-[#19E6A0]/40 text-xs font-mono text-text-secondary cursor-pointer"
-        >
-          <RefreshCw size={13} className={loading ? 'animate-spin text-[#19E6A0]' : ''} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportResults}
+            disabled={models.length === 0 && !scoreResult}
+            className="ck-btn text-xs font-mono disabled:opacity-40"
+          >
+            Export JSON
+          </button>
+          <button
+            type="button"
+            onClick={loadData}
+            className="ck-btn text-xs font-mono"
+          >
+            <RefreshCw size={13} className={loading ? 'animate-spin text-accent-emerald' : ''} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Controls */}
       <div className="ck-card p-4 border-[#1E2E28] flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="text-xs font-mono text-text-muted">Dataset:</label>
-          <select
-            value={selectedDatasetId}
-            onChange={(e) => setSelectedDatasetId(e.target.value)}
-            className="ck-input py-1.5 text-xs font-mono max-w-xs"
-          >
-            {datasets.length === 0 && <option value="">No ready datasets</option>}
-            {datasets.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} [{d.schema_type}] ({d.rows ?? 0} rows)
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
+            <label className="text-xs font-mono text-text-muted whitespace-nowrap">Dataset:</label>
+            <select
+              value={selectedDatasetId}
+              onChange={(e) => setSelectedDatasetId(e.target.value)}
+              className="ck-input py-1.5 text-xs font-mono w-full sm:w-auto max-w-xs"
+            >
+              {datasets.length === 0 && <option value="">No ready datasets</option>}
+              {datasets
+                .filter((d, idx, arr) => arr.findIndex((x) => x.id === d.id) === idx)
+                .map((d) => {
+                  const origin = d.is_demo
+                    ? 'Demo'
+                    : d.uploaded_by_username
+                      ? `@${d.uploaded_by_username}`
+                      : 'Local';
+                  const dateLabel = d.uploaded_at
+                    ? new Date(d.uploaded_at).toLocaleDateString()
+                    : '';
+                  return (
+                    <option key={d.id} value={d.id}>
+                      #{d.id} · {d.name} [{d.schema_type}] ({d.rows ?? 0} rows · {origin}
+                      {dateLabel ? ` · ${dateLabel}` : ''})
+                    </option>
+                  );
+                })}
+            </select>
+          </div>
 
-          <label className="text-xs font-mono text-text-muted ml-2">Calibration Threshold:</label>
-          <select
-            value={thresholdLevel}
-            onChange={(e) => setThresholdLevel(e.target.value)}
-            className="ck-input py-1.5 text-xs font-mono"
-          >
-            <option value="1pct">1% Target Val FPR</option>
-            <option value="5pct">5% Target Val FPR</option>
-          </select>
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
+            <label className="text-xs font-mono text-text-muted whitespace-nowrap">Calibration Threshold:</label>
+            <select
+              value={thresholdLevel}
+              onChange={(e) => setThresholdLevel(e.target.value)}
+              className="ck-input py-1.5 text-xs font-mono w-full sm:w-auto"
+            >
+              <option value="1pct">1% Target Val FPR</option>
+              <option value="5pct">5% Target Val FPR</option>
+            </select>
+          </div>
         </div>
 
         {isAdmin && (
