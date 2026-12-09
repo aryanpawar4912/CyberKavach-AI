@@ -1,0 +1,71 @@
+{
+  "artifact_filename": "random_forest_v2_validated_bb006b727697.joblib",
+  "artifact_path": "phase5_evaluation_workspace\\models\\random_forest_v2_validated_bb006b727697.joblib",
+  "file_size": 6244110,
+  "sha256": "bb006b727697cb9b980e33b75ee17b5b6a467be9d51c0c93b9e0d438728084a7",
+  "model_name": "random_forest",
+  "model_version": "v2_validated",
+  "random_seed": 42,
+  "hyperparameters": {
+    "n_estimators": 150,
+    "max_depth": 24,
+    "min_samples_leaf": 2,
+    "max_features": "sqrt",
+    "class_weight": "balanced_subsample",
+    "random_state": 42,
+    "n_jobs": -1
+  },
+  "classes": [
+    "BENIGN",
+    "BruteForce",
+    "DDoS",
+    "PortScan"
+  ],
+  "features": [
+    "Destination Port",
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Flow IAT Mean",
+    "Init Win Bytes Fwd",
+    "SYN Flag Count"
+  ],
+  "fit_duration_seconds": 32.16573643684387,
+  "scaler": {
+    "type": "StandardScaler",
+    "mean": [
+      11186.938935699067,
+      14289263.601606034,
+      12.499865783855379,
+      14.373483449494648,
+      727.6578613521486,
+      1173651.4029612052,
+      8883.057657784868,
+      0.060519346613745056
+    ],
+    "scale": [
+      20958.777405993984,
+      32999521.320635095,
+      922.1722992206511,
+      1225.3600254282424,
+      7089.276597241975,
+      4383968.609555437,
+      15806.359549921242,
+      0.2384465460009444
+    ],
+    "var": [
+      439270350.3540039,
+      1088968407391050.1,
+      850401.749449902,
+      1501507.191917503,
+      50257842.67220276,
+      19219180769567.43,
+      249841002.22138646,
+      0.05685675529978049
+    ],
+    "n_features_in": 8
+  },
+  "created_at": "2026-11-17T16:23:44.617961+00:00",
+  "evaluation_status": "VALIDATION_PARTITION_EVALUATED_TEST_UNTOUCHED"
+}

@@ -7,8 +7,10 @@ from django.utils import timezone
 
 from alerts.models import SecurityAlert
 from datasets.models import Dataset
-from detection.models import DetectionRecord
+from detection.models import DetectionRecord, LiveDetection
 from machine_learning.models import TrainedModel
+from network.models import BehavioralPortScanAlert, CaptureSession
+from accounts.models import UserRole
 
 
 BENIGN_LABELS = {'benign', 'normal', '0'}
@@ -83,11 +85,19 @@ def prediction_counts(queryset=None, dataset_id=None):
     }
 
 
-def dashboard_summary(dataset_id=None):
+def dashboard_summary(dataset_id=None, user=None):
     models = TrainedModel.objects.exclude(dataset__is_demo=True).only('artifact_path')
     datasets = Dataset.objects.filter(status='ready', is_demo=False)
     detections = DetectionRecord.objects.exclude(dataset__is_demo=True)
     alerts = SecurityAlert.objects.exclude(detection_record__dataset__is_demo=True)
+
+    if user and getattr(user, 'is_authenticated', False):
+        profile = getattr(user, 'profile', None)
+        if profile and profile.role == UserRole.STANDARD_USER:
+            datasets = datasets.filter(uploaded_by=user)
+            detections = detections.filter(dataset__uploaded_by=user)
+            alerts = alerts.filter(detection_record__dataset__uploaded_by=user)
+
     if dataset_id is not None:
         models = models.filter(dataset_id=dataset_id)
         datasets = datasets.filter(pk=dataset_id)
@@ -98,6 +108,53 @@ def dashboard_summary(dataset_id=None):
         if model.artifact_path and os.path.isfile(model.artifact_path)
     ]
     counts = prediction_counts(detections, dataset_id)
+
+    # Live telemetry & governance summary (read-only, additive, never fabricated)
+    live_qs = LiveDetection.objects.all()
+    live_by_class = {'BruteForce': 0, 'DDoS': 0, 'PortScan': 0}
+    for row in live_qs.values('predicted_class').annotate(c=Count('id')):
+        cls_name = row['predicted_class']
+        if cls_name in live_by_class:
+            live_by_class[cls_name] = row['c']
+
+    latest_sess = CaptureSession.objects.order_by('-last_health_check_at').first()
+    sess_summary = None
+    if latest_sess is not None:
+        hb_stale = False
+        if latest_sess.worker_running and latest_sess.worker_last_heartbeat_at:
+            hb_stale = (timezone.now() - latest_sess.worker_last_heartbeat_at).total_seconds() > 15.0
+        sess_summary = {
+            'session_id': latest_sess.session_id,
+            'capture_source': latest_sess.capture_source,
+            'inference_mode': latest_sess.inference_mode,
+            'status': latest_sess.status,
+            'is_active': latest_sess.is_active,
+            'packets_received': latest_sess.packets_received,
+            'packets_accepted': latest_sess.packets_accepted,
+            'flows_generated': latest_sess.flows_generated,
+            'items_dequeued': latest_sess.items_dequeued,
+            'inference_success': latest_sess.inference_success,
+            'benign_skipped': latest_sess.benign_skipped,
+            'detections_persisted': latest_sess.detections_persisted,
+            'dropped_count': latest_sess.dropped_count,
+            'worker_running': latest_sess.worker_running,
+            'heartbeat_stale': hb_stale,
+            'last_packet_at': latest_sess.last_packet_at.isoformat() if latest_sess.last_packet_at else None,
+        }
+
+    active_model_info = None
+    try:
+        from machine_learning.governance_service import resolve_active_deployment
+        dep = resolve_active_deployment()
+        active_model_info = {
+            'model_name': dep.get('model_name', 'random_forest'),
+            'model_version': dep.get('model_version', 'v2_validated'),
+            'artifact_sha256': dep.get('artifact_sha256', ''),
+            'deployment_target': dep.get('deployment_target', 'live_cicids2017_8feat'),
+        }
+    except Exception:
+        active_model_info = None
+
     return {
         'total_records': counts['total'],
         'benign': counts['benign'],
@@ -106,6 +163,13 @@ def dashboard_summary(dataset_id=None):
         'active_alerts': alerts.filter(status__in=ACTIVE_ALERT_STATUSES).count(),
         'datasets_processed': datasets.count(),
         'available_models': len(available_models),
+        'live_telemetry': {
+            'live_detections_total': sum(live_by_class.values()),
+            'live_detections_by_class': live_by_class,
+            'behavioral_portscan_alerts_total': BehavioralPortScanAlert.objects.count(),
+            'latest_capture_session': sess_summary,
+            'active_live_model': active_model_info,
+        },
         'last_updated': timezone.now().isoformat(),
     }
 

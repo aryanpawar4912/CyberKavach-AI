@@ -7,9 +7,12 @@ from rest_framework.views import APIView
 from alerts.models import SecurityAlert
 from detection.models import DetectionRecord
 from detection.serializers import DetectionRecordSerializer
+from accounts.permissions import IsInvestigatorOrReadOnlyAdministrator
 
 
 class NetworkTopologyView(APIView):
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
+
     def get(self, request):
         records = DetectionRecord.objects.exclude(
             dataset__is_demo=True
@@ -69,8 +72,8 @@ class NetworkTopologyView(APIView):
         columns = 4
         for index, address in enumerate(sorted(hosts)):
             positions[address] = {
-                'x': (index % columns) * 210,
-                'y': (index // columns) * 140,
+                'x': (index % columns) * 360,
+                'y': (index // columns) * 190,
             }
 
         nodes = []
@@ -124,6 +127,8 @@ class NetworkTopologyView(APIView):
 
 
 class NodeDetailView(APIView):
+    permission_classes = [IsInvestigatorOrReadOnlyAdministrator]
+
     def get(self, request, node_id):
         records = DetectionRecord.objects.exclude(
             dataset__is_demo=True

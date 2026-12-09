@@ -29,3 +29,10 @@ frontend/.env.*.local
 .idea/
 .DS_Store
 Thumbs.db
+
+# Large local CICIDS2017 dataset - do not upload to GitHub
+backend/datasets/CICIDS2017/raw/
+
+# Temporary inspection scripts
+backend/inspect_schema*.py
+tmp/

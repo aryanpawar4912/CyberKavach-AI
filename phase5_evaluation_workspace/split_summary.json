@@ -1,0 +1,64 @@
+{
+  "random_seed": 42,
+  "zero_leakage_verified": true,
+  "total_unambiguous_groups": 1942497,
+  "total_unambiguous_rows": 2573594,
+  "quarantined_ambiguous_groups": 586,
+  "quarantined_ambiguous_rows": 1802,
+  "splits": {
+    "train": {
+      "group_count": 1359747,
+      "row_count": 1796572,
+      "group_ratio": 0.6999995366788211,
+      "row_ratio": 0.6980790287823176,
+      "class_group_distribution": {
+        "BENIGN": 1201587,
+        "BruteForce": 6189,
+        "DDoS": 88848,
+        "PortScan": 63123
+      },
+      "class_row_distribution": {
+        "BENIGN": 1585780,
+        "BruteForce": 10792,
+        "DDoS": 89586,
+        "PortScan": 110414
+      }
+    },
+    "validation": {
+      "group_count": 291374,
+      "row_count": 384392,
+      "group_ratio": 0.14999971685927957,
+      "row_ratio": 0.14936000006216987,
+      "class_group_distribution": {
+        "BENIGN": 257483,
+        "BruteForce": 1326,
+        "DDoS": 19039,
+        "PortScan": 13526
+      },
+      "class_row_distribution": {
+        "BENIGN": 339440,
+        "BruteForce": 2144,
+        "DDoS": 19203,
+        "PortScan": 23605
+      }
+    },
+    "test": {
+      "group_count": 291376,
+      "row_count": 392630,
+      "group_ratio": 0.1500007464618993,
+      "row_ratio": 0.15256097115551248,
+      "class_group_distribution": {
+        "BENIGN": 257483,
+        "BruteForce": 1327,
+        "DDoS": 19039,
+        "PortScan": 13527
+      },
+      "class_row_distribution": {
+        "BENIGN": 347158,
+        "BruteForce": 2398,
+        "DDoS": 19220,
+        "PortScan": 23854
+      }
+    }
+  }
+}

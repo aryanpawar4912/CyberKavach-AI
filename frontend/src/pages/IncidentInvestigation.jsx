@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Microscope, Plus, ChevronLeft, ChevronRight, CheckCircle,
-  AlertTriangle, X, Shield, Clock, User, FileText
+  AlertTriangle, X, Shield, Clock, User, FileText, Download
 } from 'lucide-react';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/States';
 import { SeverityBadge, PredictionBadge } from '../components/common/Badges';
@@ -121,11 +121,11 @@ export default function IncidentInvestigation() {
   return (
     <div className="flex flex-col h-full overflow-hidden bg-bg-primary text-text-primary">
       {/* Header */}
-      <div className="px-5 py-3 border-b border-border flex items-center justify-between flex-shrink-0 bg-bg-secondary/30">
-        <div>
+      <div className="px-4 sm:px-5 py-3 border-b border-border flex flex-wrap items-center justify-between gap-3 flex-shrink-0 bg-bg-secondary/30">
+        <div className="min-w-0">
           <h1 className="text-base font-semibold text-text-primary flex items-center gap-2">
-            Incident Investigation Workspace
-            <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald animate-pulse" />
+            <span>Incident Investigation Workspace</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald animate-pulse shrink-0" />
           </h1>
           <p className="text-2xs text-text-muted">
             Formal investigation docket linking model detections, timeline events, and response actions
@@ -133,17 +133,17 @@ export default function IncidentInvestigation() {
         </div>
         <button
           onClick={() => setShowModal(true)}
-          className="ck-btn-primary flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer shadow-glow-sm"
+          className="ck-btn-primary flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer shadow-glow-sm whitespace-nowrap shrink-0"
         >
           <Plus size={13} />
           <span>New Incident</span>
         </button>
       </div>
 
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
         {/* Incident List column */}
-        <div className={`flex flex-col overflow-hidden ${selected ? 'w-1/2' : 'w-full'}`}>
-          <div className="flex-1 overflow-y-auto p-4">
+        <div className={`flex flex-col min-w-0 lg:overflow-hidden ${selected ? 'w-full lg:w-1/2' : 'w-full'}`}>
+          <div className="flex-1 lg:overflow-y-auto p-4">
             {loading && <LoadingState message="Loading incident tickets…" />}
             {error && <ErrorState message={error} onRetry={fetchIncidents} />}
             {!loading && !error && incidents.length === 0 && (
@@ -154,7 +154,7 @@ export default function IncidentInvestigation() {
               />
             )}
             {!loading && !error && incidents.length > 0 && (
-              <div className="ck-card border-[#1E2E28] overflow-hidden">
+              <div className="ck-card border-[#1E2E28] overflow-x-auto">
                 <table className="ck-table">
                   <thead>
                     <tr>
@@ -218,20 +218,68 @@ export default function IncidentInvestigation() {
 
         {/* Incident Detail Column */}
         {selected && (
-          <div className="w-1/2 border-l border-border overflow-y-auto p-4 bg-bg-secondary/20 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-border">
-              <div>
+          <div className="w-full lg:w-1/2 border-t lg:border-t-0 lg:border-l border-border lg:overflow-y-auto p-4 bg-bg-secondary/20 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
+              <div className="min-w-0">
                 <span className="text-2xs font-mono text-accent-emerald uppercase tracking-wider">
                   CASE FILE #INC-{selected.id}
                 </span>
                 <h3 className="text-base font-semibold text-text-primary mt-0.5">{selected.title}</h3>
               </div>
-              <button
-                onClick={() => setSelected(null)}
-                className="text-text-muted hover:text-text-secondary p-1"
-              >
-                <X size={15} />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const blob = await incidentService.exportDossier(selected.id, 'json');
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `INC-${selected.id}_dossier.json`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      URL.revokeObjectURL(url);
+                    } catch {
+                      alert('Failed to export JSON dossier.');
+                    }
+                  }}
+                  className="ck-btn flex items-center gap-1 text-2xs px-2 py-1"
+                  title="Export Structured JSON Dossier"
+                >
+                  <Download size={11} />
+                  <span>JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const blob = await incidentService.exportDossier(selected.id, 'html');
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `INC-${selected.id}_dossier.html`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      URL.revokeObjectURL(url);
+                    } catch {
+                      alert('Failed to export printable HTML dossier.');
+                    }
+                  }}
+                  className="ck-btn flex items-center gap-1 text-2xs px-2 py-1"
+                  title="Export Printable HTML Dossier"
+                >
+                  <FileText size={11} />
+                  <span>HTML</span>
+                </button>
+                <button
+                  onClick={() => setSelected(null)}
+                  className="text-text-muted hover:text-text-secondary p-1"
+                >
+                  <X size={15} />
+                </button>
+              </div>
             </div>
 
             {/* Status and Parameters Card */}
@@ -263,7 +311,7 @@ export default function IncidentInvestigation() {
             {/* Workflow status updater */}
             <div className="ck-card p-3 border-[#1E2E28]">
               <div className="ck-section-title mb-2">Advance Investigation Status</div>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {['open', 'investigating', 'resolved', 'closed'].map((st) => (
                   <button
                     key={st}

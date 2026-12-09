@@ -1,7 +1,7 @@
-import React, { useCallback, useMemo, useState, useEffect } from 'react';
+import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import {
   ReactFlow, Background, Controls,
-  useNodesState, useEdgesState,
+  useNodesState, useEdgesState, useReactFlow,
   Handle, Position, Panel
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -79,7 +79,28 @@ function CKNode({ data, selected }) {
 
 const nodeTypes = { ckNode: CKNode };
 
+function FitViewOnResize({ containerRef, nodeCount }) {
+  const { fitView } = useReactFlow();
+
+  useEffect(() => {
+    const runFit = () => {
+      window.requestAnimationFrame(() => {
+        fitView({ padding: 0.38, duration: 150 });
+      });
+    };
+    runFit();
+    const el = containerRef?.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => runFit());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fitView, containerRef, nodeCount]);
+
+  return null;
+}
+
 export default function NetworkGraph({ topologyData, height = '100%', compact = false, searchQuery = '', onSelectNode }) {
+  const containerRef = useRef(null);
   const [nodes, setNodes, onNodesChange] = useNodesState(topologyData?.nodes || []);
   const [edges, setEdges, onEdgesChange] = useEdgesState(topologyData?.edges || []);
   const [selectedNode, setSelectedNode] = useState(null);
@@ -140,7 +161,7 @@ export default function NetworkGraph({ topologyData, height = '100%', compact = 
   }, [onSelectNode]);
 
   return (
-    <div style={{ height, width: '100%', position: 'relative' }} className="network-canvas rounded overflow-hidden">
+    <div ref={containerRef} style={{ height, width: '100%', position: 'relative' }} className="network-canvas rounded overflow-hidden">
       <ReactFlow
         nodes={filteredNodes}
         edges={edges}
@@ -149,20 +170,24 @@ export default function NetworkGraph({ topologyData, height = '100%', compact = 
         onNodeClick={handleNodeClick}
         onPaneClick={onPaneClick}
         nodeTypes={nodeTypes}
+        defaultEdgeOptions={{
+          labelStyle: { fill: '#D8E2DC', fontSize: 10, fontFamily: 'monospace' },
+          labelBgStyle: { fill: '#0c1322', fillOpacity: 0.92, stroke: '#1E2E28', strokeWidth: 1 },
+          labelBgPadding: [6, 3],
+          labelBgBorderRadius: 4,
+        }}
         fitView
-        minZoom={0.4}
+        fitViewOptions={{ padding: 0.38 }}
+        minZoom={0.25}
         maxZoom={2}
         style={{ background: 'transparent' }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color="#d3cebf" gap={28} size={1} />
+        <FitViewOnResize containerRef={containerRef} nodeCount={filteredNodes.length} />
+        <Background color="#1e2e28" gap={28} size={1} />
         {!compact && (
           <Controls
-            style={{
-              background: '#fbf9f2',
-              border: '1px solid #d3cebf',
-              borderRadius: 8,
-            }}
+            className="!bg-[#0c1322] !border !border-[#1E2E28] !rounded-lg !shadow-panel [&>button]:!bg-[#0c1322] [&>button]:!border-[#1E2E28] [&>button]:!text-[#C8D6CF] [&>button]:!fill-[#C8D6CF] hover:[&>button]:!bg-[#16223b] hover:[&>button]:!text-[#19E6A0]"
           />
         )}
 
@@ -192,8 +217,8 @@ export default function NetworkGraph({ topologyData, height = '100%', compact = 
         </Panel>
 
         <Panel position="bottom-right">
-          <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-bg-card/95 p-3 shadow-panel backdrop-blur">
-            <div className="mb-0.5 font-mono text-2xs font-medium uppercase tracking-wider text-text-secondary">
+          <div className="flex flex-col gap-1 sm:gap-1.5 rounded-lg border border-border bg-bg-card/95 p-2 sm:p-3 shadow-panel backdrop-blur max-w-[165px] sm:max-w-none">
+            <div className="mb-0.5 font-mono text-[9px] sm:text-2xs font-medium uppercase tracking-wider text-text-secondary">
               Associated alert status
             </div>
             {[
@@ -203,10 +228,10 @@ export default function NetworkGraph({ topologyData, height = '100%', compact = 
             ].map(({ color, label }) => (
               <div key={label} className="flex items-center gap-1.5">
                 <div
-                  className="w-2 h-2 rounded-full"
+                  className="w-2 h-2 rounded-full shrink-0"
                   style={{ background: color, boxShadow: `0 0 5px ${color}` }}
                 />
-                <span className="font-mono text-2xs text-text-secondary">{label}</span>
+                <span className="font-mono text-[9px] sm:text-2xs text-text-secondary leading-tight">{label}</span>
               </div>
             ))}
           </div>

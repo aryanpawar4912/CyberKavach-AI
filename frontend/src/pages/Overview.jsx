@@ -1,9 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, AlertTriangle, Database, RefreshCw, Shield, Cpu } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState, lazy, Suspense } from 'react';
+import { Activity, AlertTriangle, Database, RefreshCw, Shield, Cpu, Radio, Radar } from 'lucide-react';
 import { ActivityChart, ThreatBarChart, ThreatDonut } from '../components/charts/Charts';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/States';
+import { AnimatedCounter, SkeletonCard, SocCard, SocPageHeader } from '../components/common/SocPrimitives';
 import { dashboardService } from '../services/dashboardService';
 import { datasetService } from '../services/datasetService';
+
+const CyberEarthGlobe = lazy(() => import('../components/globe/CyberEarthGlobe'));
 
 const cardClass = 'ck-card p-4';
 
@@ -45,29 +48,32 @@ export default function Overview() {
     setAlerts(null);
     setRecent(null);
     try {
-      const [summaryData, activityData, distributionData, categoryData, alertData, recentData] =
-        await Promise.all([
-          dashboardService.getSummary({ params: query, signal }),
-          dashboardService.getActivity(days, { params: query, signal }),
-          dashboardService.getPredictionDistribution({ params: query, signal }),
-          dashboardService.getThreatCategories(query, { signal }),
-          dashboardService.getAlertStatistics({ params: query, signal }),
-          dashboardService.getRecentDetections({ ...query, limit: 10 }, { signal }),
-        ]);
-      setSummary(summaryData);
-      setActivity(activityData);
-      setDistribution(distributionData);
-      setCategories(categoryData);
-      setAlerts(alertData);
-      setRecent(recentData);
+      const results = await Promise.allSettled([
+        dashboardService.getSummary({ params: query, signal }),
+        dashboardService.getActivity(days, { params: query, signal }),
+        dashboardService.getPredictionDistribution({ params: query, signal }),
+        dashboardService.getThreatCategories(query, { signal }),
+        dashboardService.getAlertStatistics({ params: query, signal }),
+        dashboardService.getRecentDetections({ ...query, limit: 10 }, { signal }),
+      ]);
+
+      const [summaryRes, activityRes, distributionRes, categoryRes, alertRes, recentRes] = results;
+
+      if (summaryRes.status === 'fulfilled') setSummary(summaryRes.value);
+      if (activityRes.status === 'fulfilled') setActivity(activityRes.value);
+      if (distributionRes.status === 'fulfilled') setDistribution(distributionRes.value);
+      if (categoryRes.status === 'fulfilled') setCategories(categoryRes.value);
+      if (alertRes.status === 'fulfilled') setAlerts(alertRes.value);
+      if (recentRes.status === 'fulfilled') setRecent(recentRes.value);
+
+      if (summaryRes.status === 'rejected') {
+        const requestError = summaryRes.reason;
+        if (requestError?.code !== 'ERR_CANCELED') {
+          setError(requestError?.response?.data?.error || 'Dashboard summary data could not be loaded.');
+        }
+      }
     } catch (requestError) {
       if (requestError.code !== 'ERR_CANCELED') {
-        setSummary(null);
-        setActivity([]);
-        setDistribution([]);
-        setCategories([]);
-        setAlerts(null);
-        setRecent(null);
         setError(requestError.response?.data?.error || 'Dashboard data could not be loaded.');
       }
     } finally {
@@ -116,76 +122,174 @@ export default function Overview() {
     ? new Date(summary.last_updated).toLocaleString()
     : null;
 
+  const liveTel = summary?.live_telemetry || null;
+  const latestSess = liveTel?.latest_capture_session || null;
+  const activeModel = liveTel?.active_live_model || null;
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg-primary text-text-primary">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-bg-secondary px-5 py-3">
-        <div>
-          <h1 className="text-base font-semibold tracking-tight">Security Operations Overview</h1>
-          <p className="mt-1 text-[10px] text-text-secondary">
-            Aggregates are calculated from stored detections, alerts, datasets, and model artifacts.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-text-secondary">
-            Detection window
-            <select
-              value={days}
-              onChange={(event) => setDays(Number(event.target.value))}
-              className="ml-2 rounded-md border border-border bg-bg-card px-2 py-1 text-xs text-text-primary"
+      <SocPageHeader
+        title="Security Operations Overview"
+        subtitle="Real-time backend aggregates from persisted detections, behavioral alerts, capture sessions, datasets, and governed models."
+        badge={
+          <span className="ck-badge border-accent-cyan/30 bg-accent-cyan-dim/40 text-accent-cyan font-mono">
+            {latestSess?.status || 'NO CAPTURE'}
+          </span>
+        }
+        actions={
+          <>
+            <label className="text-xs text-text-secondary flex items-center gap-1.5">
+              <span>Window</span>
+              <select
+                value={days}
+                onChange={(event) => setDays(Number(event.target.value))}
+                className="rounded-lg border border-border bg-bg-card px-2.5 py-1.5 text-xs text-text-primary"
+              >
+                <option value={7}>7 days</option>
+                <option value={14}>14 days</option>
+                <option value={30}>30 days</option>
+                <option value={90}>90 days</option>
+              </select>
+            </label>
+            <label className="text-xs text-text-secondary flex items-center gap-1.5">
+              <span>Dataset</span>
+              <select
+                value={datasetId}
+                onChange={(event) => setDatasetId(event.target.value)}
+                className="max-w-44 rounded-lg border border-border bg-bg-card px-2.5 py-1.5 text-xs text-text-primary"
+              >
+                <option value="">All datasets</option>
+                {datasets.map((dataset) => (
+                  <option key={dataset.id} value={dataset.id}>{dataset.name}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => setRefreshKey((key) => key + 1)}
+              disabled={loading}
+              className="ck-btn flex items-center gap-1.5 text-xs"
             >
-              <option value={7}>7 days</option>
-              <option value={14}>14 days</option>
-              <option value={30}>30 days</option>
-              <option value={90}>90 days</option>
-            </select>
-          </label>
-          <label className="text-xs text-text-secondary">
-            Dataset
-            <select
-              value={datasetId}
-              onChange={(event) => setDatasetId(event.target.value)}
-              className="ml-2 max-w-48 rounded-md border border-border bg-bg-card px-2 py-1 text-xs text-text-primary"
-            >
-              <option value="">All datasets</option>
-              {datasets.map((dataset) => (
-                <option key={dataset.id} value={dataset.id}>{dataset.name}</option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={() => setRefreshKey((key) => key + 1)}
-            disabled={loading}
-            className="ck-btn flex items-center gap-1.5 text-xs"
-          >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-            Refresh
-          </button>
-        </div>
-      </header>
+              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+              Refresh
+            </button>
+          </>
+        }
+      />
 
-      <main className="flex-1 space-y-4 overflow-y-auto p-4">
+      <main className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
         {updatedAt && (
-          <p className="text-right text-[10px] text-text-secondary">Data as of {updatedAt}</p>
+          <p className="text-right font-mono text-[10px] text-text-muted">Data as of {updatedAt}</p>
         )}
         {error && <ErrorState message={error} onRetry={() => setRefreshKey((key) => key + 1)} />}
-        {loading && !summary && <LoadingState message="Loading stored security data…" />}
+        {loading && !summary && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <SkeletonCard lines={2} />
+            <SkeletonCard lines={2} />
+            <SkeletonCard lines={2} />
+            <SkeletonCard lines={2} />
+          </div>
+        )}
         {!loading && !error && !summary && (
           <EmptyState title="Dashboard data unavailable" description="The API returned no dashboard summary." />
         )}
 
         {summary && (
           <>
-            <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
-              {metricCards.map(({ label, value, icon: Icon, definition }) => (
-                <article key={label} title={definition} className={cardClass}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] text-text-secondary">{label}</span>
-                    <Icon size={14} className="shrink-0 text-accent-emerald" />
+            <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-7">
+              {metricCards.map(({ label, value, icon: Icon, definition }, idx) => (
+                <SocCard key={label} delay={idx * 0.03} className="p-4">
+                  <div title={definition}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-text-secondary">{label}</span>
+                      <Icon size={14} className="shrink-0 text-accent-cyan" />
+                    </div>
+                    <div className="mt-2 font-mono text-xl font-semibold text-text-primary">
+                      <AnimatedCounter value={value} />
+                    </div>
                   </div>
-                  <div className="mt-2 font-mono text-xl font-semibold">{formatCount(value)}</div>
-                </article>
+                </SocCard>
               ))}
+            </section>
+
+            {/* Live Capture, Inference & Governance Telemetry (Real Persisted State) */}
+            {liveTel && (
+              <SocCard className="p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <Radio size={15} className="text-accent-emerald" />
+                    <h2 className="text-sm font-semibold text-text-primary">Live Capture &amp; Inference Telemetry</h2>
+                  </div>
+                  <span className="font-mono text-[10px] text-text-muted">
+                    Persisted CaptureSession + LiveDetection + BehavioralPortScanAlert
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-lg border border-border/70 bg-bg-secondary/60 p-3">
+                    <div className="text-[10px] uppercase tracking-wider text-text-muted">Persisted Live ML Detections</div>
+                    <div className="mt-1 font-mono text-lg font-semibold text-text-primary">
+                      <AnimatedCounter value={liveTel.live_detections_total} />
+                    </div>
+                    <div className="mt-1 font-mono text-[10px] text-text-secondary">
+                      BruteForce {liveTel.live_detections_by_class?.BruteForce ?? 0} · DDoS {liveTel.live_detections_by_class?.DDoS ?? 0} · PortScan {liveTel.live_detections_by_class?.PortScan ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border/70 bg-bg-secondary/60 p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] uppercase tracking-wider text-text-muted">Behavioral PortScan Alerts</span>
+                      <Radar size={13} className="text-status-warning" />
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-semibold text-status-warning">
+                      <AnimatedCounter value={liveTel.behavioral_portscan_alerts_total} />
+                    </div>
+                    <div className="mt-1 font-mono text-[10px] text-text-muted">Non-ML SYN heuristic</div>
+                  </div>
+                  <div className="rounded-lg border border-border/70 bg-bg-secondary/60 p-3">
+                    <div className="text-[10px] uppercase tracking-wider text-text-muted">Latest Capture Session</div>
+                    {latestSess ? (
+                      <>
+                        <div className="mt-1 flex items-center gap-2 font-mono text-xs font-semibold text-text-primary">
+                          <span>{latestSess.status}</span>
+                          <span className="text-text-muted">({latestSess.capture_source} / {latestSess.inference_mode})</span>
+                        </div>
+                        <div className="mt-1 font-mono text-[10px] text-text-secondary">
+                          {latestSess.packets_received?.toLocaleString()} pkts · {latestSess.flows_generated?.toLocaleString()} flows · {latestSess.benign_skipped?.toLocaleString()} benign
+                        </div>
+                      </>
+                    ) : (
+                      <div className="mt-1 text-xs text-text-muted">No capture session recorded</div>
+                    )}
+                  </div>
+                  <div className="rounded-lg border border-border/70 bg-bg-secondary/60 p-3">
+                    <div className="text-[10px] uppercase tracking-wider text-text-muted">Active Live ML Model</div>
+                    {activeModel ? (
+                      <>
+                        <div className="mt-1 truncate font-mono text-xs font-semibold text-accent-emerald">
+                          {activeModel.model_name} ({activeModel.model_version})
+                        </div>
+                        <div className="mt-1 truncate font-mono text-[10px] text-text-muted">
+                          SHA-256: {activeModel.artifact_sha256 ? `${activeModel.artifact_sha256.slice(0, 16)}…` : 'N/A'}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="mt-1 text-xs text-text-muted">Unavailable</div>
+                    )}
+                  </div>
+                </div>
+              </SocCard>
+            )}
+
+            {/* Cyber Earth — Global Threat Surface */}
+            <section className="w-full">
+              <Suspense
+                fallback={
+                  <div className="w-full h-80 rounded-lg border border-border bg-bg-card flex items-center justify-center">
+                    <LoadingState message="Loading Cyber Earth module…" />
+                  </div>
+                }
+              >
+                <CyberEarthGlobe />
+              </Suspense>
             </section>
 
             <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">

@@ -44,8 +44,13 @@ urlpatterns = [
     path('api/v1/datasets/', include('datasets.urls')),
     path('api/v1/detection/', include('detection.urls')),
     path('api/v1/models/', include('machine_learning.urls')),
+    path('api/v1/model-governance/', include('machine_learning.urls_governance')),
+    path('api/v1/anomaly-detection/', include('machine_learning.urls_anomaly')),
+    path('api/v1/explainability/', include('machine_learning.urls_explainability')),
     path('api/v1/alerts/', include('alerts.urls')),
     path('api/v1/incidents/', include('incidents.urls')),
     path('api/v1/reports/', include('reports.urls')),
     path('api/v1/audit/', include('audit.urls')),
+    path('api/v1/response/', include('response.urls')),
+    path('api/v1/admin/', include('accounts.urls_admin')),
 ]

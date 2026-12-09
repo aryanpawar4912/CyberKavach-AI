@@ -1,0 +1,188 @@
+{
+  "partition": "validation",
+  "status": "DIAGNOSTIC ONLY - NOT AN INDEPENDENT GENERALIZATION ESTIMATE",
+  "total_unique_groups": 291374,
+  "total_observations": 384392,
+  "observation_weighted": {
+    "accuracy": 0.8487221378176445,
+    "balanced_accuracy": 0.2402918604206402,
+    "macro_precision": 0.2197495582430054,
+    "macro_recall": 0.2402918604206402,
+    "macro_f1": 0.22956121355987114,
+    "weighted_precision": 0.7761421407810629,
+    "weighted_recall": 0.8487221378176445,
+    "weighted_f1": 0.8108109539998086,
+    "confusion_matrix": [
+      [
+        326241,
+        0,
+        13152,
+        47
+      ],
+      [
+        2135,
+        0,
+        9,
+        0
+      ],
+      [
+        19202,
+        0,
+        1,
+        0
+      ],
+      [
+        23605,
+        0,
+        0,
+        0
+      ]
+    ],
+    "per_class": {
+      "BENIGN": {
+        "precision": 0.8789222566766258,
+        "recall": 0.961115366485977,
+        "f1_score": 0.9181830590904038,
+        "support": 339440.0,
+        "false_positives": 44942.0,
+        "false_negatives": 13199.0,
+        "true_positives": 326241.0,
+        "true_negatives": 10.0
+      },
+      "BruteForce": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1_score": 0.0,
+        "support": 2144.0,
+        "false_positives": 0.0,
+        "false_negatives": 2144.0,
+        "true_positives": 0.0,
+        "true_negatives": 382248.0
+      },
+      "DDoS": {
+        "precision": 7.59762953958365e-05,
+        "recall": 5.20751965838671e-05,
+        "f1_score": 6.179514908079716e-05,
+        "support": 19203.0,
+        "false_positives": 13161.0,
+        "false_negatives": 19202.0,
+        "true_positives": 1.0,
+        "true_negatives": 352028.0
+      },
+      "PortScan": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1_score": 0.0,
+        "support": 23605.0,
+        "false_positives": 47.0,
+        "false_negatives": 23605.0,
+        "true_positives": 0.0,
+        "true_negatives": 360740.0
+      }
+    }
+  },
+  "unique_group_weighted": {
+    "accuracy": 0.8385717325499187,
+    "balanced_accuracy": 0.23724918147712631,
+    "macro_precision": 0.21957439340040205,
+    "macro_recall": 0.23724918147712631,
+    "macro_f1": 0.2280690667576358,
+    "weighted_precision": 0.7760765536721389,
+    "weighted_recall": 0.8385717325499187,
+    "weighted_f1": 0.80611449279234,
+    "confusion_matrix": [
+      [
+        244337,
+        0,
+        13117,
+        29
+      ],
+      [
+        1317,
+        0,
+        9,
+        0
+      ],
+      [
+        19038,
+        0,
+        1,
+        0
+      ],
+      [
+        13526,
+        0,
+        0,
+        0
+      ]
+    ],
+    "per_class": {
+      "BENIGN": {
+        "precision": 0.8782213947336261,
+        "recall": 0.9489442021415007,
+        "f1_score": 0.9122140895760882,
+        "support": 257483.0,
+        "false_positives": 33881.0,
+        "false_negatives": 13146.0,
+        "true_positives": 244337.0,
+        "true_negatives": 10.0
+      },
+      "BruteForce": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1_score": 0.0,
+        "support": 1326.0,
+        "false_positives": 0.0,
+        "false_negatives": 1326.0,
+        "true_positives": 0.0,
+        "true_negatives": 290048.0
+      },
+      "DDoS": {
+        "precision": 7.617886798202179e-05,
+        "recall": 5.252376700456957e-05,
+        "f1_score": 6.21774544550146e-05,
+        "support": 19039.0,
+        "false_positives": 13126.0,
+        "false_negatives": 19038.0,
+        "true_positives": 1.0,
+        "true_negatives": 259209.0
+      },
+      "PortScan": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1_score": 0.0,
+        "support": 13526.0,
+        "false_positives": 29.0,
+        "false_negatives": 13526.0,
+        "true_positives": 0.0,
+        "true_negatives": 277819.0
+      }
+    }
+  },
+  "predicted_class_distribution": {
+    "BENIGN": 278218,
+    "DDoS": 13127,
+    "PortScan": 29
+  },
+  "confidence_overall": {
+    "mean": 0.47919729261174854,
+    "median": 0.4775,
+    "p25": 0.445,
+    "p75": 0.51,
+    "std": 0.05006794564514491
+  },
+  "confidence_correct": {
+    "mean": 0.4803311552290232,
+    "median": 0.48,
+    "p25": 0.4477619047619048,
+    "p75": 0.5094117647058823,
+    "std": 0.050245546645549234
+  },
+  "confidence_incorrect": {
+    "mean": 0.4733072142849428,
+    "median": 0.4705714285714286,
+    "p25": 0.4375,
+    "p75": 0.5140531234628627,
+    "std": 0.04871273753137159
+  }
+}
