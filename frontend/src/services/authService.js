@@ -34,24 +34,4 @@ export const authService = {
   isAuthenticated() {
     return !!localStorage.getItem('ck_access_token');
   },
-
-  async requestPasswordReset(email) {
-    const res = await api.post('/auth/password-reset/', { email });
-    return res.data;
-  },
-
-  async confirmPasswordReset(data) {
-    const res = await api.post('/auth/password-reset/confirm/', data);
-    return res.data;
-  },
-
-  async verifyInvitation(token) {
-    const res = await api.get('/auth/invitations/verify/', { params: { token } });
-    return res.data;
-  },
-
-  async acceptInvitation(data) {
-    const res = await api.post('/auth/invitations/accept/', data);
-    return res.data;
-  },
 };

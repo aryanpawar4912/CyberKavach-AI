@@ -102,11 +102,11 @@ export default function DetectionHistory() {
   return (
     <div className="flex flex-col h-full overflow-hidden bg-bg-primary text-text-primary">
       {/* Header */}
-      <div className="px-4 sm:px-5 py-3 border-b border-border flex flex-wrap items-center justify-between gap-3 flex-shrink-0 bg-bg-secondary/30">
-        <div className="min-w-0">
+      <div className="px-5 py-3 border-b border-border flex flex-wrap items-center justify-between gap-3 flex-shrink-0 bg-bg-secondary/30">
+        <div>
           <h1 className="text-base font-semibold text-text-primary flex items-center gap-2">
-            <span>Detection History &amp; Telemetry Logs</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald animate-pulse shrink-0" />
+            Detection History & Telemetry Logs
+            <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald animate-pulse" />
           </h1>
           <p className="text-2xs text-text-muted">
             Immutable log of all model classification inferences, probabilities, and source endpoints
@@ -114,16 +114,16 @@ export default function DetectionHistory() {
         </div>
 
         {/* Filter controls */}
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-          <form onSubmit={handleSearchSubmit} className="flex items-center gap-1.5 bg-bg-card border border-border rounded px-2.5 py-1 flex-1 min-w-[180px] sm:flex-none">
-            <Search size={12} className="text-text-muted shrink-0" />
+        <div className="flex items-center gap-2">
+          <form onSubmit={handleSearchSubmit} className="flex items-center gap-1.5 bg-bg-card border border-border rounded px-2.5 py-1">
+            <Search size={12} className="text-text-muted" />
             <input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search by label or IP…"
-              className="bg-transparent text-xs outline-none text-text-primary placeholder-text-muted w-full sm:w-36"
+              className="bg-transparent text-xs outline-none text-text-primary placeholder-text-muted w-36"
             />
-            <button type="submit" className="text-2xs text-accent-emerald hover:underline shrink-0">
+            <button type="submit" className="text-2xs text-accent-emerald hover:underline">
               Search
             </button>
           </form>
@@ -134,7 +134,7 @@ export default function DetectionHistory() {
               setModelFilter(e.target.value);
               setPage(1);
             }}
-            className="ck-input py-1 text-xs flex-1 min-w-[120px] sm:flex-none sm:w-36"
+            className="ck-input py-1 text-xs w-36"
           >
             <option value="">All Models</option>
             <option value="Random Forest">Random Forest</option>
@@ -145,7 +145,7 @@ export default function DetectionHistory() {
           <button
             onClick={handleExportCSV}
             disabled={records.length === 0}
-            className="ck-btn flex items-center gap-1.5 text-xs whitespace-nowrap hover:border-accent-emerald disabled:opacity-40"
+            className="ck-btn flex items-center gap-1.5 text-xs hover:border-accent-emerald disabled:opacity-40"
           >
             <Download size={12} />
             <span>Export CSV</span>
@@ -167,7 +167,7 @@ export default function DetectionHistory() {
 
         {!loading && !error && records.length > 0 && (
           <>
-            <div className="ck-card border-[#1E2E28] overflow-x-auto">
+            <div className="ck-card border-[#1E2E28] overflow-hidden">
               <table className="ck-table">
                 <thead>
                   <tr>

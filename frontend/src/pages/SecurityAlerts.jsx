@@ -1,315 +1,80 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LoadingState, ErrorState } from '../components/common/States';
+import {
+  Bell, Search, ChevronLeft, ChevronRight, Filter, Shield,
+  AlertTriangle, ArrowUpRight, CheckCircle, RefreshCw, X
+} from 'lucide-react';
+import { LoadingState, EmptyState, ErrorState } from '../components/common/States';
+import { SeverityBadge, PredictionBadge, StatusDot } from '../components/common/Badges';
 import { alertService, incidentService } from '../services/otherServices';
 import { useApp } from '../context/AppContext';
-import { useAuth } from '../context/AuthContext';
-
-import AlertsHeader from '../components/alerts/AlertsHeader';
-import AlertStatistics from '../components/alerts/AlertStatistics';
-import AlertFilters from '../components/alerts/AlertFilters';
-import AlertQueue from '../components/alerts/AlertQueue';
-import AlertDetailPanel from '../components/alerts/AlertDetailPanel';
-import AlertClosureDialog from '../components/alerts/AlertClosureDialog';
-import ThreatResponsePanel from '../components/response/ThreatResponsePanel';
-import AttackTimelinePanel from '../components/alerts/AttackTimelinePanel';
 
 const SEVERITIES = ['', 'critical', 'high', 'medium', 'warning', 'low'];
-const STATUSES = [
-  { value: '', label: 'All Statuses' },
-  { value: 'new', label: 'New' },
-  { value: 'investigating', label: 'Investigating' },
-  { value: 'resolved', label: 'Resolved' },
-  { value: 'false_positive', label: 'False Positive' },
-  { value: 'dismissed', label: 'Dismissed' },
-];
-
-const ALLOWED_UI_TRANSITIONS = {
-  new: ['investigating', 'resolved', 'false_positive', 'dismissed'],
-  investigating: ['resolved', 'false_positive', 'dismissed'],
-  resolved: ['investigating'],
-  false_positive: ['investigating'],
-  dismissed: ['investigating'],
-};
+const STATUSES = ['', 'new', 'investigating', 'resolved', 'dismissed'];
 
 export default function SecurityAlerts() {
   const [alerts, setAlerts] = useState([]);
-  const [stats, setStats] = useState(null);
-  const [analysts, setAnalysts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [statsLoading, setStatsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [lastUpdated, setLastUpdated] = useState(null);
-
-  // Filters (respect deep-link query params from Investigator Overview)
-  const initialQuery = new URLSearchParams(window.location.search);
-  const initialSev = SEVERITIES.includes(initialQuery.get('severity') || '') ? (initialQuery.get('severity') || '') : '';
-  const validStatusSet = new Set(STATUSES.map((s) => s.value));
-  const initialStatus = validStatusSet.has(initialQuery.get('status') || '') ? (initialQuery.get('status') || '') : '';
-
-  const [severity, setSeverity] = useState(initialSev);
-  const [status, setStatus] = useState(initialStatus);
-  const [assignedTo, setAssignedTo] = useState('');
+  const [severity, setSeverity] = useState('');
+  const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
-
-  // Selected alert and detail view
   const [selected, setSelected] = useState(null);
-  const [detailTab, setDetailTab] = useState('details'); // 'details' | 'notes' | 'history'
-  const [historyList, setHistoryList] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-
-  // Modal / workflow states
-  const [triageAction, setTriageAction] = useState(null);
-  const [closureReason, setClosureReason] = useState('');
-  const [triageComment, setTriageComment] = useState('');
-  const [triaging, setTriaging] = useState(false);
-
-  // Assignment modal / states
-  const [assignTargetId, setAssignTargetId] = useState('');
-  const [assignComment, setAssignComment] = useState('');
-  const [assigning, setAssigning] = useState(false);
-
-  // Note addition
-  const [newNote, setNewNote] = useState('');
-  const [submittingNote, setSubmittingNote] = useState(false);
-
-  // Incident escalation
   const [escalating, setEscalating] = useState(false);
 
   const PAGE_SIZE = 20;
   const navigate = useNavigate();
-  const { addNotification, systemStatus } = useApp();
-  const { user } = useAuth();
-  const isMountedRef = useRef(true);
-  const selectedIdRef = useRef(null);
+  const { addNotification } = useApp();
 
-  useEffect(() => {
-    selectedIdRef.current = selected?.id;
-  }, [selected?.id]);
-
-  // Fetch Analysts List
-  const fetchAnalysts = useCallback(async () => {
-    try {
-      const data = await alertService.analysts();
-      if (isMountedRef.current) {
-        setAnalysts(data || []);
-      }
-    } catch {
-      // Non-blocking error for analyst dropdown
-    }
-  }, []);
-
-  // Fetch Alert Statistics
-  const fetchStats = useCallback(async () => {
-    setStatsLoading(true);
-    try {
-      const data = await alertService.statistics();
-      if (isMountedRef.current) {
-        setStats(data);
-        setLastUpdated(new Date());
-      }
-    } catch {
-      // Graceful fallback
-    } finally {
-      if (isMountedRef.current) setStatsLoading(false);
-    }
-  }, []);
-
-  // Fetch paginated alerts
-  const fetchAlerts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = {
-        page,
-        page_size: PAGE_SIZE,
-      };
-      if (severity) params.severity = severity;
-      if (status) params.status = status;
-      if (assignedTo) params.assigned_to = assignedTo;
-      if (search.trim()) params.search = search.trim();
-
-      const data = await alertService.list(params);
-      if (isMountedRef.current) {
-        const list = data.results || data || [];
-        setAlerts(list);
-        setTotal(data.count !== undefined ? data.count : list.length);
-        setError('');
-        setLastUpdated(new Date());
-
-        // Update selected alert if it is currently open in detail panel
-        if (selectedIdRef.current) {
-          const updated = list.find((a) => a.id === selectedIdRef.current);
-          if (updated) setSelected(updated);
-        }
-      }
-    } catch (e) {
-      if (isMountedRef.current) {
-        setError(e.response?.data?.detail || 'Could not fetch security alerts from backend.');
-      }
-    } finally {
-      if (isMountedRef.current) setLoading(false);
-    }
-  }, [page, severity, status, assignedTo, search]);
-
-  // Fetch audit history for currently selected alert
-  const fetchHistory = useCallback(async (alertId) => {
-    if (!alertId) return;
-    setHistoryLoading(true);
-    try {
-      const data = await alertService.history(alertId);
-      if (isMountedRef.current) {
-        setHistoryList(data || []);
-      }
-    } catch {
-      if (isMountedRef.current) setHistoryList([]);
-    } finally {
-      if (isMountedRef.current) setHistoryLoading(false);
-    }
-  }, []);
-
-  // Initial mount fetch
-  useEffect(() => {
-    isMountedRef.current = true;
-    fetchAnalysts();
-    fetchStats();
-    const qSelected = new URLSearchParams(window.location.search).get('selected');
-    if (qSelected) {
-      alertService
-        .get(qSelected)
-        .then((res) => {
-          if (isMountedRef.current && res) {
-            setSelected(res);
-            fetchHistory(res.id);
-          }
-        })
-        .catch(() => {});
-    }
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, [fetchAnalysts, fetchStats, fetchHistory]);
-
-  // Reactive queue fetch
   useEffect(() => {
     fetchAlerts();
-  }, [fetchAlerts]);
+  }, [page, severity, status]);
 
-  // Load history whenever detailTab becomes history or selected changes
-  useEffect(() => {
-    if (selected?.id && detailTab === 'history') {
-      fetchHistory(selected.id);
-    }
-  }, [selected?.id, detailTab, fetchHistory]);
-
-  // Execute Triage Transition
-  const executeTriage = async (targetStatus) => {
-    if (!selected) return;
-    setTriaging(true);
+  async function fetchAlerts() {
+    setLoading(true);
     try {
-      const payload = {
-        status: targetStatus,
-        closure_reason: closureReason.trim(),
-        comment: triageComment.trim(),
-      };
-      const updated = await alertService.triage(selected.id, payload);
-      setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
-      setSelected(updated);
-      setTriageAction(null);
-      setClosureReason('');
-      setTriageComment('');
+      const data = await alertService.list({ page, page_size: PAGE_SIZE, severity, status, search: search.trim() });
+      const list = data.results || data || [];
+      setAlerts(list);
+      setTotal(data.count || list.length);
+      setError('');
+    } catch (e) {
+      setError('Could not fetch security alerts from backend.');
+    } finally {
+      setLoading(false);
+    }
+  }
 
+  async function updateStatus(id, newStatus) {
+    try {
+      await alertService.update(id, { status: newStatus });
+      setAlerts(alerts.map((a) => (a.id === id ? { ...a, status: newStatus } : a)));
+      if (selected?.id === id) setSelected({ ...selected, status: newStatus });
       addNotification({
-        message: `Alert #${updated.id} transitioned to ${targetStatus.toUpperCase()}`,
+        message: `Alert #${id} status changed to ${newStatus.toUpperCase()}`,
         time: 'Just now',
       });
-
-      fetchStats();
-      if (detailTab === 'history') fetchHistory(updated.id);
-    } catch (err) {
-      const msg = err.response?.data?.status || err.response?.data?.detail || 'Failed to update alert triage status.';
-      alert(`Triage Error: ${msg}`);
-    } finally {
-      setTriaging(false);
+    } catch (e) {
+      alert('Status update failed.');
     }
-  };
+  }
 
-  // Execute Assignment / Reassignment / Unassignment
-  const executeAssignment = async () => {
-    if (!selected) return;
-    setAssigning(true);
-    try {
-      const targetUserId = assignTargetId === 'unassigned' || !assignTargetId ? null : parseInt(assignTargetId, 10);
-      const payload = {
-        assigned_to_id: targetUserId,
-        comment: assignComment.trim(),
-      };
-      const updated = await alertService.assign(selected.id, payload);
-      setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
-      setSelected(updated);
-      setAssignComment('');
-
-      const assigneeLabel = updated.assigned_to_user ? updated.assigned_to_user.username : 'Unassigned';
-      addNotification({
-        message: `Alert #${updated.id} assigned to ${assigneeLabel}`,
-        time: 'Just now',
-      });
-
-      if (detailTab === 'history') fetchHistory(updated.id);
-    } catch (err) {
-      const msg = err.response?.data?.assigned_to_id || err.response?.data?.detail || 'Failed to update alert assignment.';
-      alert(`Assignment Error: ${msg}`);
-    } finally {
-      setAssigning(false);
-    }
-  };
-
-  // Append Investigation Note
-  const handleAddNote = async (e) => {
-    e.preventDefault();
-    if (!selected || !newNote.trim()) return;
-    setSubmittingNote(true);
-    try {
-      const updated = await alertService.addNotes(selected.id, { note: newNote.trim() });
-      setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
-      setSelected(updated);
-      setNewNote('');
-      addNotification({
-        message: `Investigation note added to Alert #${updated.id}`,
-        time: 'Just now',
-      });
-      if (detailTab === 'history') fetchHistory(updated.id);
-    } catch (err) {
-      const msg = err.response?.data?.note || err.response?.data?.detail || 'Failed to append note.';
-      alert(`Note Error: ${msg}`);
-    } finally {
-      setSubmittingNote(false);
-    }
-  };
-
-  // Escalate to Case Incident Docket
-  const handleEscalate = async () => {
+  async function handleEscalate() {
     if (!selected) return;
     setEscalating(true);
     try {
       const newInc = await incidentService.create({
-        title: `Suspected ${selected.prediction} targeting ${selected.source_ip || 'internal host'}`,
+        title: `Suspected ${selected.prediction} targeting ${selected.source_ip || 'internal endpoint'}`,
         severity: selected.severity || 'high',
         status: 'investigating',
-        assigned_to: selected.assigned_to_user?.username || '',
-        description: `Escalated directly from ML Alert #${selected.id}. Model: ${selected.model_name || 'N/A'}. Flow UUID: ${selected.live_detection_uuid || 'N/A'}.`,
+        assigned_to: '',
+        description: `Escalated directly from ML alert #${selected.id}. Model detected suspicious traffic pattern from ${selected.source_ip || 'host'}.`,
       });
 
-      if (selected.status === 'new') {
-        const updated = await alertService.triage(selected.id, {
-          status: 'investigating',
-          comment: `Auto-transitioned to investigating upon escalation to incident INC-${newInc.id}.`,
-        });
-        setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
-        setSelected(updated);
-        fetchStats();
-      }
+      // Mark alert as investigating
+      await updateStatus(selected.id, 'investigating');
 
       addNotification({
         message: `Escalated to Case Incident INC-${newInc.id}.`,
@@ -317,136 +82,252 @@ export default function SecurityAlerts() {
       });
 
       navigate('/incidents');
-    } catch {
-      alert('Failed to escalate alert to Incident Response docket.');
+    } catch (e) {
+      alert('Failed to escalate alert.');
     } finally {
       setEscalating(false);
     }
-  };
+  }
 
   return (
-    <div className="flex flex-col min-h-full bg-bg-primary text-text-primary p-4 md:p-6 space-y-4">
-      {/* ── 1. Top Header Bar ── */}
-      <AlertsHeader
-        systemStatus={systemStatus}
-        lastUpdated={lastUpdated}
-        loading={loading || statsLoading}
-        onRefresh={() => {
-          fetchStats();
-          fetchAlerts();
-        }}
-      />
+    <div className="flex flex-col h-full overflow-hidden bg-bg-primary text-text-primary">
+      {/* Header */}
+      <div className="px-5 py-3 border-b border-border flex flex-wrap items-center justify-between gap-3 flex-shrink-0 bg-bg-secondary/30">
+        <div>
+          <h1 className="text-base font-semibold text-text-primary flex items-center gap-2">
+            Security Alerts & Anomaly Queue
+            <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald animate-pulse" />
+          </h1>
+          <p className="text-2xs text-text-muted">
+            Model-flagged suspicious packets requiring operational triage and analyst confirmation
+          </p>
+        </div>
 
-      {/* ── 2. Alert Statistics Overview ── */}
-      <AlertStatistics stats={stats} />
-
-      {/* ── 3. Filters and Search ── */}
-      <AlertFilters
-        search={search}
-        onSearchChange={setSearch}
-        onSearchSubmit={() => {
-          setPage(1);
-          fetchAlerts();
-        }}
-        severity={severity}
-        onSeverityChange={(val) => {
-          setSeverity(val);
-          setPage(1);
-        }}
-        severities={SEVERITIES}
-        status={status}
-        onStatusChange={(val) => {
-          setStatus(val);
-          setPage(1);
-        }}
-        statuses={STATUSES}
-        assignedTo={assignedTo}
-        onAssignedToChange={(val) => {
-          setAssignedTo(val);
-          setPage(1);
-        }}
-        analysts={analysts}
-        onResetFilters={() => {
-          setSeverity('');
-          setStatus('');
-          setAssignedTo('');
-          setSearch('');
-          setPage(1);
-        }}
-      />
-
-      {/* ── 4. Main Work Area: Queue & Detail Workspace ── */}
-      <div className="flex flex-col lg:flex-row gap-3 min-h-[280px]">
-        {/* Alerts Table Queue */}
-        <div className={`flex flex-col min-w-0 ${selected ? 'w-full lg:w-3/5' : 'w-full'}`}>
-          {loading && <LoadingState message="Fetching security alerts queue…" />}
-          {error && <ErrorState message={error} onRetry={fetchAlerts} />}
-          {!loading && !error && (
-            <AlertQueue
-              alerts={alerts}
-              total={total}
-              selected={selected}
-              onSelectAlert={(alert) => {
-                setSelected(alert);
-                setAssignTargetId(alert.assigned_to_user?.id ? String(alert.assigned_to_user.id) : 'unassigned');
-              }}
-              page={page}
-              pageSize={PAGE_SIZE}
-              onPageChange={setPage}
+        {/* Filters */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-bg-card border border-border rounded px-2.5 py-1 text-xs">
+            <Search size={12} className="text-text-muted" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && fetchAlerts()}
+              placeholder="Search alert, IP…"
+              className="bg-transparent text-xs outline-none text-text-primary placeholder-text-muted w-32"
             />
+          </div>
+
+          <select
+            value={severity}
+            onChange={(e) => {
+              setSeverity(e.target.value);
+              setPage(1);
+            }}
+            className="ck-input py-1 text-xs w-32"
+          >
+            {SEVERITIES.map((s) => (
+              <option key={s} value={s}>
+                {s ? s.toUpperCase() : 'All Severity'}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+            className="ck-input py-1 text-xs w-32"
+          >
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s ? s.toUpperCase() : 'All Status'}
+              </option>
+            ))}
+          </select>
+
+          <button onClick={fetchAlerts} className="ck-btn p-1.5" title="Refresh">
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1 flex overflow-hidden">
+        {/* Table column */}
+        <div className={`flex flex-col overflow-hidden ${selected ? 'w-1/2' : 'w-full'}`}>
+          <div className="flex-1 overflow-y-auto p-4">
+            {loading && <LoadingState message="Fetching security alerts queue…" />}
+            {error && <ErrorState message={error} onRetry={fetchAlerts} />}
+            {!loading && !error && alerts.length === 0 && (
+              <EmptyState icon={Bell} title="No security alerts match filters" />
+            )}
+            {!loading && !error && alerts.length > 0 && (
+              <div className="ck-card border-[#1E2E28] overflow-hidden">
+                <table className="ck-table">
+                  <thead>
+                    <tr>
+                      <th>Severity</th>
+                      <th>Attack Vector</th>
+                      <th>Originating IP</th>
+                      <th>Classifying Model</th>
+                      <th>Detected At</th>
+                      <th>Triage Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {alerts.map((a) => (
+                      <tr
+                        key={a.id}
+                        onClick={() => setSelected(a)}
+                        className={`cursor-pointer transition-colors ${
+                          selected?.id === a.id ? 'bg-bg-elevated border-l-2 border-accent-emerald' : ''
+                        }`}
+                      >
+                        <td>
+                          <SeverityBadge level={a.severity} />
+                        </td>
+                        <td>
+                          <PredictionBadge prediction={a.prediction} />
+                        </td>
+                        <td className="font-mono text-2xs text-accent-cyan">{a.source_ip || 'N/A'}</td>
+                        <td className="text-text-muted text-xs">{a.model_name || 'N/A'}</td>
+                        <td className="text-text-muted font-mono text-2xs">
+                          {new Date(a.created_at).toLocaleTimeString()}
+                        </td>
+                        <td>
+                          <span
+                            className={`text-2xs font-semibold uppercase tracking-wider font-mono ${
+                              a.status === 'new'
+                                ? 'text-status-warning'
+                                : a.status === 'investigating'
+                                ? 'text-accent-cyan'
+                                : a.status === 'resolved'
+                                ? 'text-status-safe'
+                                : 'text-text-muted'
+                            }`}
+                          >
+                            {a.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Pagination */}
+          {total > PAGE_SIZE && (
+            <div className="flex items-center justify-between px-4 py-2 border-t border-border text-xs text-text-muted">
+              <span>{total} total alerts in queue</span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page === 1}
+                  className="ck-btn p-1 disabled:opacity-40"
+                >
+                  <ChevronLeft size={12} />
+                </button>
+                <span>Page {page} of {Math.ceil(total / PAGE_SIZE)}</span>
+                <button
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={page >= Math.ceil(total / PAGE_SIZE)}
+                  className="ck-btn p-1 disabled:opacity-40"
+                >
+                  <ChevronRight size={12} />
+                </button>
+              </div>
+            </div>
           )}
         </div>
 
-        {/* Selected Alert Detail Drawer */}
+        {/* Detail Panel */}
         {selected && (
-          <AlertDetailPanel
-            selected={selected}
-            onClose={() => setSelected(null)}
-            detailTab={detailTab}
-            onTabChange={setDetailTab}
-            allowedTransitions={ALLOWED_UI_TRANSITIONS}
-            onTriageActionSelect={setTriageAction}
-            executeTriage={executeTriage}
-            triaging={triaging}
-            assignTargetId={assignTargetId}
-            onAssignTargetIdChange={setAssignTargetId}
-            assignComment={assignComment}
-            onAssignCommentChange={setAssignComment}
-            executeAssignment={executeAssignment}
-            assigning={assigning}
-            analysts={analysts}
-            currentUser={user}
-            newNote={newNote}
-            onNewNoteChange={setNewNote}
-            onAddNote={handleAddNote}
-            submittingNote={submittingNote}
-            historyList={historyList}
-            historyLoading={historyLoading}
-            onRefreshHistory={() => fetchHistory(selected.id)}
-            onEscalateToIncident={handleEscalate}
-            escalating={escalating}
-          />
+          <div className="w-1/2 border-l border-border overflow-y-auto p-4 bg-bg-secondary/20 space-y-4 animate-slide-in">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div>
+                <span className="text-2xs font-mono text-accent-emerald uppercase tracking-wider">
+                  ALERT #{selected.id}
+                </span>
+                <h3 className="text-base font-semibold text-text-primary mt-0.5">
+                  {selected.prediction} Threat Flag
+                </h3>
+              </div>
+              <button
+                onClick={() => setSelected(null)}
+                className="text-text-muted hover:text-text-secondary p-1"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {/* Alert Parameters */}
+            <div className="ck-card p-3.5 space-y-2.5 text-xs border-[#1E2E28]">
+              <div className="flex justify-between items-center">
+                <span className="text-text-muted">Threat Classification</span>
+                <PredictionBadge prediction={selected.prediction} />
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-text-muted">Assigned Severity</span>
+                <SeverityBadge level={selected.severity} />
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-text-muted">Detection Model</span>
+                <span className="text-text-primary font-medium">{selected.model_name || 'N/A'}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-text-muted">Originating Host IP</span>
+                <span className="font-mono text-accent-cyan font-semibold">{selected.source_ip || 'N/A'}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-text-muted">Detected Timestamp</span>
+                <span className="font-mono text-text-secondary">
+                  {new Date(selected.created_at).toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            {/* Workflow Action: Update Status */}
+            <div className="ck-card p-3 border-[#1E2E28]">
+              <div className="ck-section-title mb-2">Update Triage Status</div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {['new', 'investigating', 'resolved', 'dismissed'].map((st) => (
+                  <button
+                    key={st}
+                    onClick={() => updateStatus(selected.id, st)}
+                    className={`px-2 py-1.5 rounded text-2xs uppercase font-mono font-semibold border transition-all cursor-pointer ${
+                      selected.status === st
+                        ? 'border-accent-emerald bg-accent-glow text-accent-emerald shadow-glow-sm'
+                        : 'border-border bg-bg-card text-text-muted hover:text-text-primary'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Escalate to Incident Docket */}
+            <div className="p-3.5 bg-bg-secondary rounded border border-border space-y-2">
+              <div className="text-xs font-semibold text-text-primary flex items-center gap-1.5">
+                <Shield size={14} className="text-accent-emerald" /> Escalate to Incident Response Docket
+              </div>
+              <p className="text-2xs text-text-muted leading-relaxed">
+                Promote this unconfirmed alert to an official case incident for root-cause analysis and threat containment.
+              </p>
+              <button
+                onClick={handleEscalate}
+                disabled={escalating}
+                className="ck-btn-primary w-full py-2 text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-glow-sm mt-2"
+              >
+                <span>{escalating ? 'Opening Incident Docket…' : 'Escalate to Formal Incident'}</span>
+                <ArrowUpRight size={13} />
+              </button>
+            </div>
+          </div>
         )}
       </div>
-
-      {/* ── 5. Closure Confirmation Modal ── */}
-      <AlertClosureDialog
-        triageAction={triageAction}
-        alertId={selected?.id}
-        closureReason={closureReason}
-        onClosureReasonChange={setClosureReason}
-        triageComment={triageComment}
-        onTriageCommentChange={setTriageComment}
-        onClose={() => setTriageAction(null)}
-        onConfirm={() => executeTriage(triageAction)}
-        triaging={triaging}
-      />
-
-      {/* ── 6. P6 Safe Threat Response Simulation (Investigator View) ── */}
-      <ThreatResponsePanel roleMode="investigator" />
-
-      {/* ── 7. Unified IP Attack Timeline ── */}
-      <AttackTimelinePanel />
     </div>
   );
 }

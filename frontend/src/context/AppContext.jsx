@@ -5,7 +5,6 @@ const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [systemStatus, setSystemStatus] = useState('checking');
 
@@ -27,7 +26,6 @@ export function AppProvider({ children }) {
   return (
     <AppContext.Provider value={{
       sidebarCollapsed, setSidebarCollapsed,
-      mobileNavOpen, setMobileNavOpen,
       notifications, addNotification, clearNotification,
       systemStatus, setSystemStatus,
     }}>

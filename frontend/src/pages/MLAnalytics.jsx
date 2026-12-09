@@ -8,16 +8,11 @@ import { modelService } from '../services/otherServices';
 import { datasetService } from '../services/datasetService';
 import { StatusDot } from '../components/common/Badges';
 import { useApp } from '../context/AppContext';
-import { useAuth } from '../context/AuthContext';
 
 const ALGORITHMS = [
   { key: 'random_forest', label: 'Random Forest', type: 'Ensemble Bagging', desc: '50 Estimators, max-depth 12' },
   { key: 'decision_tree', label: 'Decision Tree', type: 'Single Tree Partition', desc: 'Gini Impurity, max-depth 12' },
-  { key: 'svm', label: 'Support Vector Machine (Calibrated)', type: 'Calibrated LinearSVC', desc: 'Sigmoid calibration, L2 penalty' },
-  { key: 'mlp', label: 'Neural Network (MLP)', type: 'Feedforward Neural Net', desc: 'Hidden (128, 64), ReLU, Adam' },
-  { key: 'knn', label: 'K-Nearest Neighbors', type: 'Instance-Based', desc: '5 Neighbors, uniform weights' },
-  { key: 'logistic_regression', label: 'Logistic Regression', type: 'Linear Classifier', desc: 'Max-iter 1000, L2 penalty' },
-  { key: 'naive_bayes', label: 'Gaussian Naive Bayes', type: 'Bayesian Probabilistic', desc: 'Continuous Gaussian likelihood' },
+  { key: 'svm', label: 'Support Vector Machine', type: 'Linear Support Vector', desc: 'Max-iter 2000, L2 penalty' },
 ];
 
 function MetricRow({ label, value, color }) {
@@ -33,13 +28,11 @@ export default function MLAnalytics() {
   const [datasets, setDatasets] = useState([]);
   const [selectedDatasetId, setSelectedDatasetId] = useState('');
   const [metrics, setMetrics] = useState([]);
-  const [benchmarkStatus, setBenchmarkStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [trainingModel, setTrainingModel] = useState(null);
   const { addNotification } = useApp();
-  const { isAdmin } = useAuth();
 
   useEffect(() => {
     fetchInitialData();
@@ -48,11 +41,7 @@ export default function MLAnalytics() {
   async function fetchInitialData() {
     setLoading(true);
     try {
-      const [dList, bStatus] = await Promise.all([
-        datasetService.list(),
-        modelService.benchmarkStatus().catch(() => null),
-      ]);
-      setBenchmarkStatus(bStatus);
+      const dList = await datasetService.list();
       const readyDatasets = (dList.results || dList || []).filter((dataset) => dataset.status === 'ready');
       setDatasets(readyDatasets);
       const datasetId = selectedDatasetId || (readyDatasets.length ? String(readyDatasets[0].id) : '');
@@ -121,10 +110,9 @@ export default function MLAnalytics() {
   const datasetMetrics = metrics.filter((model) =>
     String(model.dataset) === String(selectedDatasetId)
   );
-  const rfDatasetModel = datasetMetrics.find((model) => model.model_name === 'random_forest');
-  const rfModel = rfDatasetModel || (benchmarkStatus?.artifact_available ? benchmarkStatus : null);
+  const rfModel = datasetMetrics.find((model) => model.model_name === 'random_forest');
   const rfEvaluationAvailable = rfModel?.evaluation_available === true;
-  const activeFeatureImportance = rfModel?.feature_importance || [];
+  const activeFeatureImportance = rfEvaluationAvailable ? (rfModel?.feature_importance || []) : [];
   const perClassRows = (rfModel?.target_classes || [])
     .map((label) => ({ label, ...(rfModel?.per_class_metrics?.[label] || {}) }));
 
@@ -143,14 +131,14 @@ export default function MLAnalytics() {
         </div>
 
         {/* Dataset selector */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-text-muted flex items-center gap-1 whitespace-nowrap shrink-0">
-            <Database size={12} className="text-accent-emerald shrink-0" /> Target Dataset:
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-text-muted flex items-center gap-1">
+            <Database size={12} className="text-accent-emerald" /> Target Dataset:
           </span>
           <select
             value={selectedDatasetId}
             onChange={(e) => handleDatasetChange(e.target.value)}
-            className="ck-input py-1 text-xs font-mono w-full sm:w-auto max-w-xs min-w-[160px]"
+            className="ck-input py-1 text-xs font-mono max-w-xs"
           >
             {datasets.map((d) => (
               <option key={d.id} value={d.id}>
@@ -196,9 +184,7 @@ export default function MLAnalytics() {
         ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {ALGORITHMS.map(({ key, label, type, desc }) => {
-            const datasetEntry = datasetMetrics.find((x) => x.model_name === key) || null;
-            const isBenchmarkFallback = !datasetEntry && key === 'random_forest' && benchmarkStatus?.artifact_available === true;
-            const m = datasetEntry || (isBenchmarkFallback ? benchmarkStatus : null);
+            const m = datasetMetrics.find((x) => x.model_name === key) || null;
             const evaluationAvailable = m?.evaluation_available === true;
             const artifactAvailable = m?.artifact_available === true;
             const isTraining = trainingModel === key;
@@ -210,13 +196,7 @@ export default function MLAnalytics() {
                     <span className="text-sm font-semibold text-text-primary">{label}</span>
                     <div className="flex items-center gap-1.5">
                       <StatusDot status={artifactAvailable ? 'operational' : 'unknown'} size="xs" />
-                      <span className="text-2xs text-text-muted font-mono">
-                        {isBenchmarkFallback
-                          ? 'BENCHMARK AVAILABLE'
-                          : artifactAvailable
-                          ? 'ARTIFACT AVAILABLE'
-                          : 'ARTIFACT UNAVAILABLE'}
-                      </span>
+                      <span className="text-2xs text-text-muted font-mono">{artifactAvailable ? 'ARTIFACT AVAILABLE' : 'ARTIFACT UNAVAILABLE'}</span>
                     </div>
                   </div>
                   <div className="text-2xs text-text-muted font-mono mb-3">{type} · {desc}</div>
@@ -224,18 +204,9 @@ export default function MLAnalytics() {
                   {m && evaluationAvailable ? (
                     <div className="space-y-1 mb-4 bg-bg-secondary p-2.5 rounded border border-border">
                       <MetricRow label="Test Accuracy" value={fmt(m.accuracy)} color="text-accent-emerald" />
-                      {typeof m.training_metadata?.balanced_accuracy === 'number' && (
-                        <MetricRow label="Balanced Accuracy" value={fmt(m.training_metadata.balanced_accuracy)} />
-                      )}
                       <MetricRow label="Weighted Precision" value={fmt(m.precision)} />
                       <MetricRow label="Weighted Recall" value={fmt(m.recall)} />
                       <MetricRow label="F1-Score" value={fmt(m.f1_score)} />
-                      {typeof m.training_metadata?.macro_f1 === 'number' && (
-                        <MetricRow label="Macro F1" value={fmt(m.training_metadata.macro_f1)} />
-                      )}
-                      {typeof m.training_metadata?.roc_auc === 'number' && (
-                        <MetricRow label="ROC-AUC (OvR)" value={m.training_metadata.roc_auc.toFixed(3)} color="text-accent-cyan" />
-                      )}
                       <MetricRow
                         label="Macro one-vs-rest FPR"
                         value={fmt(m.false_positive_rate)}
@@ -243,24 +214,11 @@ export default function MLAnalytics() {
                       />
                       <div className="pt-1.5 mt-1 border-t border-border/50 text-[10px] text-text-muted font-mono flex justify-between">
                         <span>Classes: {m.target_classes?.length ?? 'N/A'}</span>
-                        <span>
-                          {m.evaluation_type === 'held_out_test'
-                            ? 'Held-out test'
-                            : m.evaluation_type === 'benchmark_validation'
-                            ? 'Benchmark validation'
-                            : 'N/A'}
-                        </span>
+                        <span>{m.evaluation_type === 'held_out_test' ? 'Held-out test' : 'N/A'}</span>
                       </div>
                       <div className="pt-1 text-[10px] text-text-muted">
-                        Dataset: {m.dataset_name || 'N/A'} · Version: {m.model_version || 'N/A'}
-                        {m.dataset_schema_version ? ` · Schema: ${m.dataset_schema_version}` : ''}
-                        {m.evaluation_timestamp ? ` · Evaluated: ${new Date(m.evaluation_timestamp).toLocaleString()}` : ''}
+                        Dataset: {m.dataset_name || 'N/A'} · Version: {m.model_version || 'N/A'} · Evaluated: {m.evaluation_timestamp ? new Date(m.evaluation_timestamp).toLocaleString() : 'N/A'}
                       </div>
-                      {m.training_metadata?.converged === false && (
-                        <div className="pt-1 text-[10px] text-status-warning font-mono">
-                          ⚠ Convergence incomplete (max_iter reached)
-                        </div>
-                      )}
                     </div>
                   ) : (
                     <div className="py-6 text-center bg-bg-secondary rounded border border-border mb-4">
@@ -271,34 +229,24 @@ export default function MLAnalytics() {
                   )}
                 </div>
 
-                {isAdmin ? (
-                  <button
-                    type="button"
-                    onClick={() => handleTrain(key)}
-                    disabled={isTraining || !selectedDatasetId}
-                    className="ck-btn-primary w-full py-2 text-xs flex items-center justify-center gap-2 cursor-pointer shadow-glow-sm"
-                  >
-                    {isTraining ? (
-                      <>
-                        <div className="w-3.5 h-3.5 border-2 border-bg-primary border-t-transparent rounded-full animate-spin" />
-                        <span>Training {label}…</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play size={12} fill="currentColor" />
-                        <span>{datasetEntry ? 'Re-Train Model' : 'Train Model'}</span>
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <div className="text-center py-2 px-2 rounded bg-bg-card border border-border/40 text-[10px] font-mono text-text-muted">
-                    {isBenchmarkFallback
-                      ? 'Validated Benchmark Ready · Admin Clearance to Retrain'
-                      : datasetEntry
-                      ? 'Admin Clearance Required to Retrain'
-                      : 'Admin Clearance Required to Train'}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => handleTrain(key)}
+                  disabled={isTraining || !selectedDatasetId}
+                  className="ck-btn-primary w-full py-2 text-xs flex items-center justify-center gap-2 cursor-pointer shadow-glow-sm"
+                >
+                  {isTraining ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-bg-primary border-t-transparent rounded-full animate-spin" />
+                      <span>Training {label}…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play size={12} fill="currentColor" />
+                      <span>{m ? 'Re-Train Model' : 'Train Model'}</span>
+                    </>
+                  )}
+                </button>
               </div>
             );
           })}
@@ -307,15 +255,15 @@ export default function MLAnalytics() {
 
         {/* Feature Importance Panel */}
         <div className="ck-card p-4 border-[#1E2E28]">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div className="min-w-0">
+          <div className="flex items-center justify-between mb-3">
+            <div>
               <h2 className="ck-section-title">Random Forest Feature Importance</h2>
               <p className="text-2xs text-text-muted mt-0.5">
                 Relative Gini importance of individual packet attributes in classifying attack vectors
               </p>
             </div>
             {activeFeatureImportance.length > 0 && (
-              <span className="text-2xs text-accent-emerald bg-accent-emerald/10 border border-accent-emerald/30 px-2 py-0.5 rounded font-mono whitespace-nowrap shrink-0">
+              <span className="text-2xs text-accent-emerald bg-accent-emerald/10 border border-accent-emerald/30 px-2 py-0.5 rounded font-mono">
                 TOP {Math.min(10, activeFeatureImportance.length)} FEATURES
               </span>
             )}

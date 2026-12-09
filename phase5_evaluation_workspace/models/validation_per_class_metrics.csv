@@ -1,9 +1,0 @@
-evaluation_weighting,target_class,precision,recall,f1_score,support,false_positives,false_negatives,true_positives,true_negatives
-observation_weighted,BENIGN,0.999905,0.995475,0.997685,339440,32,1536,337904,44920
-observation_weighted,BruteForce,0.596914,0.992537,0.745490,2144,1437,16,2128,380811
-observation_weighted,DDoS,0.999635,0.999271,0.999453,19203,7,14,19189,365182
-observation_weighted,PortScan,0.996117,0.999915,0.998013,23605,92,2,23603,360695
-unique_group_weighted,BENIGN,0.999879,0.994066,0.996964,257483,31,1528,255955,33860
-unique_group_weighted,BruteForce,0.478277,0.987934,0.644526,1326,1429,16,1310,288619
-unique_group_weighted,DDoS,0.999632,0.999317,0.999475,19039,7,13,19026,272328
-unique_group_weighted,PortScan,0.993243,0.999852,0.996537,13526,92,2,13524,277756

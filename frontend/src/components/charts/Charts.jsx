@@ -58,19 +58,9 @@ export function ThreatBarChart({ data = [], height = 120 }) {
   if (!data.length) return <div className="flex items-center justify-center h-24 text-2xs text-text-muted">No data</div>;
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} margin={{ top: 6, right: 8, left: -18, bottom: 18 }}>
+      <BarChart data={data} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
         <CartesianGrid stroke={COLORS.muted} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="category"
-          tick={{ fill: COLORS.text, fontSize: 9 }}
-          tickLine={false}
-          axisLine={false}
-          interval={0}
-          angle={-22}
-          textAnchor="end"
-          height={46}
-          tickFormatter={(v) => (typeof v === 'string' && v.length > 14 ? `${v.slice(0, 12)}…` : v)}
-        />
+        <XAxis dataKey="category" tick={{ fill: COLORS.text, fontSize: 9 }} tickLine={false} axisLine={false} />
         <YAxis tick={{ fill: COLORS.text, fontSize: 9 }} tickLine={false} axisLine={false} />
         <Tooltip {...CustomTooltipStyle} />
         <Bar dataKey="count" fill={COLORS.emerald} radius={[2, 2, 0, 0]} maxBarSize={32} />

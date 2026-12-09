@@ -1,5 +1,4 @@
 import os
-import sys
 from pathlib import Path
 from datetime import timedelta
 import dj_database_url
@@ -29,7 +28,7 @@ ALLOWED_HOSTS = [
     host.strip()
     for host in os.getenv(
         'ALLOWED_HOSTS',
-        'localhost,127.0.0.1,0.0.0.0,testserver,.onrender.com,.vercel.app',
+        'localhost,127.0.0.1,0.0.0.0,.onrender.com,.vercel.app',
     ).split(',')
     if host.strip()
 ]
@@ -58,7 +57,6 @@ INSTALLED_APPS = [
     'network',
     'reports',
     'audit',
-    'response',
 ]
 
 MIDDLEWARE = [
@@ -128,15 +126,10 @@ os.makedirs(MODELS_DIR, exist_ok=True)
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Authentication Backends: supports username, case-insensitive username, and email login
-AUTHENTICATION_BACKENDS = [
-    'accounts.backends.EmailOrUsernameModelBackend',
-]
-
 # REST Framework
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'accounts.authentication.CyberKavachJWTAuthentication',
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
@@ -155,16 +148,11 @@ SIMPLE_JWT = {
 }
 
 # CORS Configuration
-_DEFAULT_DEV_ORIGINS = (
-    'http://localhost:5173,http://127.0.0.1:5173,'
-    'http://localhost:5174,http://127.0.0.1:5174,'
-    'http://localhost:3000'
-)
 CORS_ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
         'CORS_ALLOWED_ORIGINS',
-        _DEFAULT_DEV_ORIGINS if DEBUG else '',
+        'http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000',
     ).split(',')
     if origin.strip()
 ]
@@ -173,7 +161,7 @@ CORS_ALLOW_ALL_ORIGINS = (
 )
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
-    for origin in os.getenv('CSRF_TRUSTED_ORIGINS', _DEFAULT_DEV_ORIGINS if DEBUG else '').split(',')
+    for origin in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',')
     if origin.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
@@ -192,106 +180,3 @@ SECURE_HSTS_PRELOAD = not DEBUG
 # Max upload limit: 50MB
 DATA_UPLOAD_MAX_MEMORY_SIZE = 52428800
 FILE_UPLOAD_MAX_MEMORY_SIZE = 52428800
-
-def _parse_bool_env(name: str, default: bool = False) -> bool:
-    """Parse a boolean environment variable strictly, rejecting invalid values."""
-    raw = os.getenv(name)
-    if raw is None or raw.strip() == '':
-        return default
-    val = raw.strip().lower()
-    if val in ('1', 'true', 'yes', 'on', 't'):
-        return True
-    if val in ('0', 'false', 'no', 'off', 'f'):
-        return False
-    raise ImproperlyConfigured(
-        f"Invalid boolean value {raw!r} for environment variable {name}. "
-        "Expected one of: true/false, 1/0, yes/no, on/off."
-    )
-
-
-_RUNNING_TESTS = 'test' in sys.argv or 'unittest' in sys.modules or 'pytest' in sys.modules
-ML_INFERENCE_ENABLED = os.getenv(
-    'ML_INFERENCE_ENABLED',
-    'False' if (_RUNNING_TESTS or not DEBUG) else 'True',
-).strip().lower() in ('true', '1', 't')
-ML_SHADOW_MODE_ENABLED = False
-ML_LIVE_MODE_ENABLED = _parse_bool_env('ML_LIVE_MODE_ENABLED', default=False)
-
-
-# Email Configuration
-EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
-DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'no-reply@cyberkavach.ai')
-FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
-
-# Temporal Threat Correlation Engine (defaults to 'simulation' mode)
-TEMPORAL_CORRELATION_MODE = os.getenv('TEMPORAL_CORRELATION_MODE', 'simulation')
-TEMPORAL_CORRELATION_RULE_VERSION = os.getenv('TEMPORAL_CORRELATION_RULE_VERSION', 'v1.0-5in60s')
-TEMPORAL_CORRELATION_WINDOW_SECONDS = float(os.getenv('TEMPORAL_CORRELATION_WINDOW_SECONDS', '60.0'))
-TEMPORAL_CORRELATION_MIN_COUNT = int(os.getenv('TEMPORAL_CORRELATION_MIN_COUNT', '5'))
-
-# Detection Provenance and Scoping Defaults (Phase 0.9)
-DEFAULT_SENSOR_ID = os.getenv('DEFAULT_SENSOR_ID', 'sensor-primary-lan')
-DEFAULT_TENANT_ID = os.getenv('DEFAULT_TENANT_ID', 'tenant-default')
-MULTI_TENANT_MODE = os.getenv('MULTI_TENANT_MODE', 'false').lower() in ('true', '1', 't')
-
-# P7-C: Sensitive-Data Log Redaction
-LOGGING = {
-    'version': 1,
-    'disable_existing_loggers': False,
-    'filters': {
-        'sensitive_data_redaction': {
-            '()': 'audit.privacy.SensitiveDataFilter',
-        },
-    },
-    'formatters': {
-        'redacting': {
-            '()': 'audit.privacy.RedactingFormatter',
-            'format': '%(levelname)s %(name)s %(message)s',
-        },
-    },
-    'handlers': {
-        'console': {
-            'class': 'logging.StreamHandler',
-            'filters': ['sensitive_data_redaction'],
-            'formatter': 'redacting',
-        },
-    },
-    'root': {
-        'handlers': ['console'],
-        'level': 'INFO',
-    },
-    'loggers': {
-        'django': {
-            'handlers': ['console'],
-            'level': 'INFO',
-            'propagate': False,
-        },
-        'django.request': {
-            'handlers': ['console'],
-            'level': 'WARNING',
-            'propagate': False,
-        },
-        'django.security': {
-            'handlers': ['console'],
-            'level': 'WARNING',
-            'propagate': False,
-        },
-        'django.server': {
-            'handlers': ['console'],
-            'level': 'INFO',
-            'propagate': False,
-        },
-    },
-}
-
-# P7-D: Configurable Data Retention Policy (days; 0 or None = retain indefinitely / no auto-delete)
-CYBERKAVACH_RETENTION_DAYS = {
-    'detection_records': int(os.getenv('RETENTION_DAYS_DETECTIONS', '90')),
-    'live_detections': int(os.getenv('RETENTION_DAYS_LIVE_DETECTIONS', '30')),
-    'resolved_alerts': int(os.getenv('RETENTION_DAYS_RESOLVED_ALERTS', '180')),
-    'closed_incidents': int(os.getenv('RETENTION_DAYS_CLOSED_INCIDENTS', '365')),
-    'capture_sessions': int(os.getenv('RETENTION_DAYS_CAPTURE_SESSIONS', '90')),
-    'response_actions': int(os.getenv('RETENTION_DAYS_RESPONSE_ACTIONS', '180')),
-    'audit_logs': int(os.getenv('RETENTION_DAYS_AUDIT_LOGS', '0')),  # 0 = immutable / never auto-deleted
-    'unpromoted_models': int(os.getenv('RETENTION_DAYS_UNPROMOTED_MODELS', '0')),
-}

@@ -7,7 +7,6 @@ from alerts.models import SecurityAlert
 from datasets.models import Dataset
 from detection.models import DetectionRecord
 from detection.serializers import DetectionRecordSerializer
-from accounts.models import UserRole
 
 from .services import (
     alert_statistics,
@@ -34,13 +33,7 @@ def _requested_dataset_id(request):
             {'error': 'dataset_id must be a positive integer.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    dataset_qs = Dataset.objects.filter(pk=dataset_id, is_demo=False)
-    if request.user.is_authenticated:
-        profile = getattr(request.user, 'profile', None)
-        if profile and profile.role == UserRole.STANDARD_USER:
-            dataset_qs = dataset_qs.filter(uploaded_by=request.user)
-
-    if not dataset_qs.exists():
+    if not Dataset.objects.filter(pk=dataset_id, is_demo=False).exists():
         return None, Response(
             {'error': 'Dataset not found.'},
             status=status.HTTP_404_NOT_FOUND,
@@ -52,11 +45,6 @@ def _filtered_detections(request, queryset=None):
     records = (
         queryset if queryset is not None else DetectionRecord.objects.all()
     ).exclude(dataset__is_demo=True)
-
-    if request.user.is_authenticated:
-        profile = getattr(request.user, 'profile', None)
-        if profile and profile.role == UserRole.STANDARD_USER:
-            records = records.filter(dataset__uploaded_by=request.user)
     dataset_id, error = _requested_dataset_id(request)
     if error:
         return None, error
@@ -102,7 +90,7 @@ class DashboardSummaryView(APIView):
         dataset_id, error = _requested_dataset_id(request)
         if error:
             return error
-        return Response(dashboard_summary(dataset_id, user=request.user if request.user.is_authenticated else None))
+        return Response(dashboard_summary(dataset_id))
 
 
 class DashboardActivityView(APIView):
@@ -150,12 +138,7 @@ class DashboardThreatCategoriesView(APIView):
 
 class DashboardAlertStatisticsView(APIView):
     def get(self, request):
-        alerts = SecurityAlert.objects.exclude(detection_record__dataset__is_demo=True)
-        if request.user.is_authenticated:
-            profile = getattr(request.user, 'profile', None)
-            if profile and profile.role == UserRole.STANDARD_USER:
-                alerts = alerts.filter(detection_record__dataset__uploaded_by=request.user)
-
+        alerts = SecurityAlert.objects.all()
         dataset_id, error = _requested_dataset_id(request)
         if error:
             return error

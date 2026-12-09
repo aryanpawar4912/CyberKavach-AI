@@ -58,11 +58,11 @@ export default function Datasets() {
   return (
     <div className="flex flex-col h-full overflow-hidden bg-bg-primary text-text-primary">
       {/* Header */}
-      <div className="px-4 sm:px-5 py-3 border-b border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 flex-shrink-0 bg-bg-secondary/30">
-        <div className="min-w-0">
+      <div className="px-5 py-3 border-b border-border flex items-center justify-between flex-shrink-0 bg-bg-secondary/30">
+        <div>
           <h1 className="text-base font-semibold text-text-primary flex items-center gap-2">
-            <span>Dataset Repository &amp; Schema Detection</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald animate-pulse shrink-0" />
+            Dataset Repository & Schema Detection
+            <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald animate-pulse" />
           </h1>
           <p className="text-2xs text-text-muted">
             Uploaded CSV metadata and processing status from the backend
@@ -70,7 +70,7 @@ export default function Datasets() {
         </div>
         <Link
           to="/threat-detection"
-          className="ck-btn-primary flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer shadow-glow-sm whitespace-nowrap shrink-0 self-start sm:self-auto"
+          className="ck-btn-primary flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer shadow-glow-sm"
         >
           <Upload size={13} />
           <span>Ingest New Dataset</span>
@@ -78,14 +78,13 @@ export default function Datasets() {
       </div>
 
       {/* Advisory Note */}
-      <div className="px-4 sm:px-5 py-2 bg-bg-secondary/70 border-b border-border text-2xs text-text-muted flex flex-wrap items-center justify-between gap-x-4 gap-y-1 flex-shrink-0">
-        <span className="flex flex-wrap items-center gap-1.5">
-          <Database size={13} className="text-accent-emerald shrink-0" />
-          <span>Recognized schema families:</span>
-          <strong className="text-text-primary">CICIDS2017</strong> ·{' '}
+      <div className="px-5 py-2 bg-bg-secondary/70 border-b border-border text-2xs text-text-muted flex items-center justify-between flex-shrink-0">
+        <span className="flex items-center gap-2">
+          <Database size={13} className="text-accent-emerald" />
+          Recognized schema families: <strong className="text-text-primary">CICIDS2017</strong> ·{' '}
           <strong className="text-text-primary">NSL-KDD</strong> · <strong className="text-text-primary">UNSW-NB15</strong>
         </span>
-        <span className="font-mono text-text-secondary whitespace-nowrap">{datasets.length} Active Records</span>
+        <span className="font-mono text-text-secondary">{datasets.length} Active Records</span>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4">

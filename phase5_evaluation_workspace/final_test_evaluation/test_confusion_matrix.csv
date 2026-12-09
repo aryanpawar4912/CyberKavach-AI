@@ -1,9 +1,0 @@
-evaluation_weighting,true_label,pred_BENIGN,pred_BruteForce,pred_DDoS,pred_PortScan
-observation_weighted,BENIGN,345652,1405,6,95
-observation_weighted,BruteForce,9,2389,0,0
-observation_weighted,DDoS,6,0,19214,0
-observation_weighted,PortScan,3,0,0,23851
-unique_group_weighted,BENIGN,255986,1396,6,95
-unique_group_weighted,BruteForce,9,1318,0,0
-unique_group_weighted,DDoS,6,0,19033,0
-unique_group_weighted,PortScan,3,0,0,13524
