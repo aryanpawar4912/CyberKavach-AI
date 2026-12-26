@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/academic-publication
+      - production-ready
   pull_request:
     branches:
       - feature/academic-publication
+      - production-ready
   workflow_dispatch:
 
 jobs:
