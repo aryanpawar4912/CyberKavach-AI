@@ -296,7 +296,7 @@ export default function Settings() {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-4 py-1.5 border-b border-border/40">
                   <span className="text-text-muted shrink-0">API Target Base URL:</span>
                   <span className="text-accent-cyan break-all sm:text-right">
-                    {import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'}
+                    {import.meta.env.VITE_API_BASE_URL || '/api/v1'}
                   </span>
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-4 py-1.5 border-b border-border/40">

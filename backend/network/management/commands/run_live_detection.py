@@ -11,6 +11,7 @@ Supports:
 
 import json
 import logging
+import os
 import time
 from typing import Optional
 
@@ -75,6 +76,24 @@ class Command(BaseCommand):
             "--preflight",
             action="store_true",
             help="Perform native Npcap & interface preflight without starting packet capture.",
+        )
+        parser.add_argument(
+            "--cloud-url",
+            type=str,
+            default=os.getenv("CYBERKAVACH_CLOUD_URL", ""),
+            help="Optional HTTPS base URL of deployed CyberKavach backend to forward events (reads CYBERKAVACH_SENSOR_TOKEN from env).",
+        )
+        parser.add_argument(
+            "--sensor-id",
+            type=str,
+            default=os.getenv("CYBERKAVACH_SENSOR_ID", getattr(settings, "DEFAULT_SENSOR_ID", "sensor-primary-lan")),
+            help="Sensor identifier sent when forwarding telemetry to --cloud-url.",
+        )
+        parser.add_argument(
+            "--push-interval",
+            type=float,
+            default=3.0,
+            help="Seconds between HTTPS pushes when --cloud-url is set (default: 3.0).",
         )
 
     def handle(self, *args, **options):
@@ -153,6 +172,10 @@ class Command(BaseCommand):
             interface = raw_interface
 
         coordinator: Optional[LiveCaptureCoordinator] = None
+        forwarder = None
+        cloud_url = (options.get("cloud_url") or "").strip()
+        sensor_id = (options.get("sensor_id") or getattr(settings, "DEFAULT_SENSOR_ID", "sensor-primary-lan")).strip()
+        push_interval = float(options.get("push_interval") or 3.0)
         try:
             coordinator = LiveCaptureCoordinator(
                 capture_source=capture_source,
@@ -168,6 +191,18 @@ class Command(BaseCommand):
                 inference_service_cls=InferenceService,
             )
             snapshot = coordinator.start(event_logger=logger)
+            if cloud_url:
+                from network.sensor_forwarder import CloudSensorForwarder
+
+                sensor_token = os.getenv("CYBERKAVACH_SENSOR_TOKEN", "").strip()
+                forwarder = CloudSensorForwarder(
+                    cloud_url=cloud_url,
+                    sensor_id=sensor_id,
+                    token=sensor_token,
+                    session_id=snapshot["session_id"],
+                    push_interval=push_interval,
+                )
+                forwarder.start()
             logger.info(
                 "LiveCaptureCoordinator started: session=%s source=%s interface=%s",
                 snapshot["session_id"],
@@ -189,11 +224,13 @@ class Command(BaseCommand):
 
         except KeyboardInterrupt:
             logger.info("KeyboardInterrupt received – initiating graceful shutdown.")
-        except (CoordinatorPermissionError, CoordinatorDeviceError, DuplicateCoordinatorError, CoordinatorError) as exc:
+        except (CoordinatorPermissionError, CoordinatorDeviceError, DuplicateCoordinatorError, CoordinatorError, ValueError) as exc:
             raise CommandError(str(exc)) from exc
         finally:
             if coordinator is not None:
                 final_snap = coordinator.stop(shutdown_timeout=shutdown_timeout)
+                if forwarder is not None:
+                    forwarder.stop()
                 if final_snap["status"] == "STOPPED":
                     logger.info("Live detection command shutdown complete.")
                 else:

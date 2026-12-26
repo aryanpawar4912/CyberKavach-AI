@@ -86,6 +86,9 @@ class PredictionResult:
 
 def resolve_default_model_path() -> Path:
     """Resolve the absolute path to the pinned model artifact deterministically from repository root."""
+    override = os.getenv("CYBERKAVACH_PINNED_MODEL_PATH", "").strip()
+    if override:
+        return Path(override)
     # backend/machine_learning/inference_service.py -> backend -> repository root
     repo_root = Path(__file__).resolve().parent.parent.parent
     return repo_root / PINNED_MODEL_REL_PATH
