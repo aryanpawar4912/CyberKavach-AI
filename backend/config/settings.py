@@ -98,7 +98,9 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=600,
+        conn_max_age=300,
+        conn_health_checks=True,
+        disable_server_side_cursors=True,
         ssl_require=not DEBUG and bool(os.getenv('DATABASE_URL')),
     )
 }
@@ -179,6 +181,9 @@ CSRF_TRUSTED_ORIGINS = [
 CORS_ALLOW_CREDENTIALS = True
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_SSL_REDIRECT = os.getenv(
+    'SECURE_SSL_REDIRECT', 'true' if not DEBUG else 'false'
+).strip().lower() in ('true', '1', 't', 'yes')
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -233,6 +238,13 @@ TEMPORAL_CORRELATION_MIN_COUNT = int(os.getenv('TEMPORAL_CORRELATION_MIN_COUNT',
 DEFAULT_SENSOR_ID = os.getenv('DEFAULT_SENSOR_ID', 'sensor-primary-lan')
 DEFAULT_TENANT_ID = os.getenv('DEFAULT_TENANT_ID', 'tenant-default')
 MULTI_TENANT_MODE = os.getenv('MULTI_TENANT_MODE', 'false').lower() in ('true', '1', 't')
+
+# Remote Sensor Cloud Ingestion (HTTPS token-authenticated push from local Npcap sensor)
+# Format: comma-separated 'sensor_id:secret_token' pairs, or single token via SENSOR_INGEST_TOKEN
+SENSOR_INGEST_TOKENS = os.getenv('SENSOR_INGEST_TOKENS', '')
+SENSOR_INGEST_TOKEN = os.getenv('SENSOR_INGEST_TOKEN', '')
+SENSOR_INGEST_MAX_SKEW_SECONDS = float(os.getenv('SENSOR_INGEST_MAX_SKEW_SECONDS', '300'))
+SENSOR_INGEST_RATE_LIMIT_PER_MIN = int(os.getenv('SENSOR_INGEST_RATE_LIMIT_PER_MIN', '120'))
 
 # P7-C: Sensitive-Data Log Redaction
 LOGGING = {

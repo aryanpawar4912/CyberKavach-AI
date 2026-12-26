@@ -7,6 +7,8 @@ __pycache__/
 backend/venv/
 backend/env/
 *.sqlite3
+*.sqlite3.*
+backend/db.sqlite3*
 backend/staticfiles/
 backend/media/
 backend/trained_models/*.joblib
@@ -15,6 +17,7 @@ backend/trained_models/*.joblib
 node_modules/
 frontend/node_modules/
 frontend/dist/
+frontend/.env
 frontend/.env.local
 frontend/.env.*.local
 
@@ -23,6 +26,8 @@ frontend/.env.*.local
 *.env
 !.env.example
 .venv
+venv/
+audit_venv/
 
 # IDE / OS
 .vscode/
@@ -30,9 +35,18 @@ frontend/.env.*.local
 .DS_Store
 Thumbs.db
 
-# Large local CICIDS2017 dataset - do not upload to GitHub
+# Large local CICIDS2017 dataset & evaluation CSVs - do not upload to GitHub
 backend/datasets/CICIDS2017/raw/
+phase5_evaluation_workspace/*.csv
+phase5_evaluation_workspace/diagnostic_existing_model/diagnostic_predictions.csv
 
-# Temporary inspection scripts
+# Temporary inspection scripts & local artifacts
 backend/inspect_schema*.py
+backend/diagnose_auth.py
+demo_recordings/
+scratch/
 tmp/
+query
+
+# Keep Markdown documentation locally, but do not track it in Git
+*.md

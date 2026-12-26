@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: cyberkavach-api
+    runtime: python
+    plan: free
+    buildCommand: |
+      pip install -r backend/requirements.txt
+      python backend/manage.py collectstatic --noinput
+      : "${DIRECT_DATABASE_URL:?DIRECT_DATABASE_URL must be configured for Neon migrations}"
+      DATABASE_URL="$DIRECT_DATABASE_URL" python backend/manage.py migrate --noinput
+    startCommand: gunicorn config.wsgi:application --chdir backend --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+    healthCheckPath: /api/v1/health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.11
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: ALLOW_PUBLIC_REGISTRATION
+        value: "False"
+      - key: ALLOWED_HOSTS
+        value: ".onrender.com"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_DATABASE_URL
+        sync: false
+      - key: ML_INFERENCE_ENABLED
+        value: "True"
+      - key: ML_LIVE_MODE_ENABLED
+        value: "False"
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: SENSOR_INGEST_TOKENS
+        sync: false

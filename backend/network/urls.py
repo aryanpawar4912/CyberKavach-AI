@@ -20,6 +20,7 @@ from .pcap_replay_views import (
     PcapReplayDetailView,
     PcapReplayControlView,
 )
+from .sensor_ingest_views import SensorIngestView
 
 urlpatterns = [
     path('topology/', NetworkTopologyView.as_view(), name='network-topology'),
@@ -41,4 +42,5 @@ urlpatterns = [
     path('pcap-replay/sessions/<uuid:session_id>/pause/', PcapReplayControlView.as_view(action_type='pause'), name='pcap-replay-pause'),
     path('pcap-replay/sessions/<uuid:session_id>/resume/', PcapReplayControlView.as_view(action_type='resume'), name='pcap-replay-resume'),
     path('pcap-replay/sessions/<uuid:session_id>/stop/', PcapReplayControlView.as_view(action_type='stop'), name='pcap-replay-stop'),
+    path('sensor/ingest/', SensorIngestView.as_view(), name='network-sensor-ingest'),
 ]

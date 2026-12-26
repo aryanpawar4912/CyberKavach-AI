@@ -198,3 +198,28 @@ class PcapReplaySession(models.Model):
 
     def __str__(self):
         return f"PcapReplaySession({self.session_id}, {self.original_filename}, {self.status})"
+
+
+class SensorRateLimitBucket(models.Model):
+    """
+    Atomic database-backed per-sensor per-minute rate-limit bucket.
+    Shared across Gunicorn workers via PostgreSQL/SQLite with a unique constraint
+    on (sensor_hash, window_minute) and atomic F('request_count') + 1 updates.
+    """
+
+    sensor_hash = models.CharField(max_length=64, db_index=True)
+    window_minute = models.BigIntegerField(db_index=True)
+    request_count = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        app_label = 'network'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['sensor_hash', 'window_minute'],
+                name='unique_sensor_rate_limit_window',
+            ),
+        ]
+
+    def __str__(self):
+        return f"SensorRateLimitBucket({self.sensor_hash[:12]}, min={self.window_minute}, count={self.request_count})"
